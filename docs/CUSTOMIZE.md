@@ -8,6 +8,25 @@ Prefer to have an AI agent do this with you? Give it [`AI-SETUP.md`](AI-SETUP.md
 
 ---
 
+## Install
+
+```bash
+pipx install git+https://github.com/Helyosfer/agent-topography          # or: uv tool install git+…
+pipx install "agent-topography[worker] @ git+https://github.com/Helyosfer/agent-topography"   # + the API worker
+```
+
+This puts `topo` on your PATH. Every command in this guide has two spellings:
+
+| Installed | From a clone |
+|---|---|
+| `topo init`, `topo setup`, `topo status` … | `python tools/channel.py init`, `… setup`, `… status` … |
+| `topo guard install` … | `python tools/guard.py install` … |
+| `topo worker --config …` | `python tools/api-worker.py --config …` |
+
+`topo` reads `./topography.toml` by default, so run it from your project folder (or pass `--config`). The instructions it generates tell agents to run `topo …` too; if `topo` is not on the PATH (for example under `uvx`), they get the full `python -m agent_topography` command instead. Update with `pipx upgrade agent-topography` (or `uv tool upgrade agent-topography`), then `topo setup --refresh`.
+
+**`topo init`** writes a new `topography.toml` in the current folder from one of the examples and asks for the language, the layout (`starter`, `two-agents`, `five-agents`), the project name, the repository and channel folders and the test command. `--yes` asks nothing and uses the flags (`--language`, `--layout`, `--name`, `--repo`, `--channel`, `--test-command`). It never overwrites an existing file.
+
 ## Setup in 10 minutes
 
 **You need:** Python 3.11+ (no extra packages) and git. Works on Windows, macOS and Linux.
@@ -152,7 +171,7 @@ Every type adds **its own rules** to the common ones (the loop, the self-check, 
 
 **I have one subscription.** Open the coordinator and the implementer as two separate sessions of the same tool. The quota pool is the same, so the gain from splitting is context isolation: the coordinator's context stays clean.
 
-**The coordinator isn't Claude.** Change the names in `[coordinator]`. The kickoff text doesn't depend on the tool; if it has no sub-agents, leave `subagents = ""`. The git pre-commit hook works for any tool; the `claude-hook` part of `guard.py` is for Claude Code only.
+**The coordinator isn't Claude.** Change the names in `[coordinator]`; [`examples/codex-leads.toml`](../examples/codex-leads.toml) has Codex leading with Claude Code as a lane. The kickoff text doesn't depend on the tool; if it has no sub-agents, leave `subagents = ""`. The git pre-commit hook works for any tool; the `claude-hook` part of `guard.py` is for Claude Code only.
 
 **Two lanes share one subscription.** Add `stop_with = "<the other lane>"` to the dependent one, as `luna` does in [`examples/five-agents.toml`](../examples/five-agents.toml).
 

@@ -5,3 +5,7 @@ budget.json
 butce.json
 .env
 *.local.toml
+dist/
+build/
+*.egg-info/
+.venv/

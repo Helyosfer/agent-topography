@@ -1,0 +1,61 @@
+# Roles reversed: ChatGPT / Codex is the coordinator, Claude Code works as a lane next to it.
+# Nothing in the protocol is tied to a vendor: any agent can lead, any agent can be a lane.
+#   topo setup --config examples/codex-leads.toml      (or: python tools/channel.py setup --config …)
+
+language = "en"
+
+[project]
+name        = "My web app"
+description = "A small SaaS; Codex plans and reviews, Claude implements the hard parts"
+repo        = "~/code/my-web-app"
+channel     = "~/code/my-web-app-channel"
+
+[coordinator]
+name      = "Codex"
+tool      = "Codex CLI"
+model     = "GPT-6.2 Sol"
+quota     = "ChatGPT Pro"
+subagents = ""
+worktree  = "~/code/my-web-app-codex"
+
+[rules]
+quota_threshold   = 90
+queue_limit       = 2
+heartbeat_minutes = 30
+context_threshold = 35
+context_limit     = 40
+placeholder_email = "agent@example.org"
+test_command      = "npm test"
+red_lines = [
+  "Only the coordinator writes database migrations",
+  "Production environment variables and secrets are never touched",
+]
+protected_files = [".env.production"]
+
+[rules.lock]
+enabled = false
+
+[[agent]]
+name  = "Claude"
+lane  = "claude"
+type  = "implementer"
+tool  = "Claude Code"
+model = "Claude Sonnet 5.5"
+quota = "Claude Pro"
+tasks = [
+  "Design-heavy changes the coordinator has specified with acceptance criteria",
+  "Refactors that touch several modules",
+]
+poll_minutes = 5
+extra_rules  = []
+
+[[agent]]
+name  = "Reviewer"
+lane  = "review"
+type  = "read-only"
+tool  = "Claude Code"
+model = "Claude Haiku 5.5"
+quota = "Claude Pro (shared with the Claude lane)"
+tasks = ["Second-opinion reviews of diffs", "Document freshness checks"]
+poll_minutes = 5
+stop_with = "claude"   # same quota pool

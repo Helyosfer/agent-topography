@@ -26,28 +26,39 @@ flowchart LR
 
 ## Hızlı başlangıç
 
-Yalnız Python 3.11+; kurulacak paket yok. Windows, macOS ve Linux.
+Python 3.11+; başka bağımlılık yok. Windows, macOS ve Linux.
+
+**Bir kez kur** (ikisi de olur; ikisi de PATH'e `topo` komutunu ekler):
 
 ```bash
-git clone https://github.com/Helyosfer/agent-topography
-cd agent-topography
-# examples/turkish.toml'u topography.toml olarak kopyala ya da topography.toml'da language = "tr" yap;
-# projeni, ajanlarını, kota havuzlarını ve kırmızı çizgilerini yaz
-python tools/channel.py setup --dry-run   # ne oluşturacağını gör
-python tools/channel.py setup
-python tools/channel.py doctor            # bilinen kurulum hatalarını yakalar
-python tools/guard.py install             # her ajanın commit'inde makinenin tuttuğu kurallar
+pipx install git+https://github.com/Helyosfer/agent-topography
+uv tool install git+https://github.com/Helyosfer/agent-topography
 ```
+
+**Sonra proje klasöründe:**
+
+```bash
+topo init --language tr    # birkaç soru sorar, topography.toml yazar
+topo setup --dry-run       # ne oluşturacağını gösterir
+topo setup                 # kanal, her ajanın talimatı, başlatma metinleri
+topo doctor                # bilinen kurulum hatalarını yakalar
+topo guard install         # her ajanın commit'inde makinenin tuttuğu kurallar
+```
+
+Hiçbir şey kurmadan denemek için: `uvx --from git+https://github.com/Helyosfer/agent-topography topo init`. Klonlamayı mı seviyorsun? Repoyu `git clone` ile al, aynı komutları `python tools/channel.py …` ve `python tools/guard.py …` olarak çalıştır.
 
 `setup` kanal klasörünü kurar ve her ajan için **şerit türüne göre** kuralları eklenmiş sürekli talimatı ve bir kez yapıştırılacak başlatma metnini (`BASLAT.md`) üretir. Koordinatörün başlatma metnini baş ajanına, her şeridinkini kendi ajanına yapıştır; döngü kendi kendine döner.
 
 Ayar anahtarları her dilde İngilizcedir. `language = "tr"` olunca talimatlar, klasör adları (`istek/ isleniyor/ sonuc/ arsiv/`) ve günlük (`GUNLUK.md`) Türkçe üretilir.
 
+**Başa hangi ajan geçeceğini sen seçersin.** Koordinatör, `[coordinator]` bölümüne ne yazarsan odur: yanında Codex olan Claude Code, ya da tersi ([`examples/codex-leads.toml`](examples/codex-leads.toml)): Codex yönetir, Claude Code onun şeridinde çalışır. Gemini, Cursor ya da dosya okuyup yazabilen herhangi bir ajan da olur.
+
 | Hazır ayar | Ne |
 |---|---|
-| [`examples/turkish.toml`](examples/turkish.toml) | Türkçe kanal: koordinatör + uygulayıcı + araştırmacı + betik işçi |
-| [`examples/two-agents.toml`](examples/two-agents.toml) | En küçüğü: bir web uygulamasında Claude + Codex |
+| [`examples/turkish.toml`](examples/turkish.toml) | Türkçe kanal: koordinatör + uygulayıcı + araştırmacı + betik işçi (`topo init --language tr`) |
+| [`examples/two-agents.toml`](examples/two-agents.toml) | En küçüğü: bir web uygulamasında Claude + Codex (`topo init --layout two-agents`) |
 | [`examples/five-agents.toml`](examples/five-agents.toml) | Bu deponun anlattığı düzen: beş ajan, dört kota havuzu, motor kilidi |
+| [`examples/codex-leads.toml`](examples/codex-leads.toml) | Roller ters: Codex koordinatör, Claude Code şerit |
 
 ## Dört fikir
 
@@ -86,11 +97,12 @@ Sahada 12 gün: **91** iş paketi, **357** günlük satırı, **135** KABUL kara
 | Yol | Ne |
 |---|---|
 | [`topography.toml`](topography.toml), [`examples/`](examples) | Ayar dosyaları |
-| [`tools/channel.py`](tools/channel.py) | Kurulum ve günlük komutlar |
+| [`tools/channel.py`](tools/channel.py) | Kurulum ve günlük komutlar (kuruluysa `topo …`) |
 | [`tools/guard.py`](tools/guard.py) | Kesin kuralları zorlayan kancalar |
 | [`tools/api-worker.py`](tools/api-worker.py) | Betik şeridi: bütçe tavanlı Claude API işçisi (`pip install anthropic`) |
 | [`tools/set-key.ps1`](tools/set-key.ps1), [`tools/start-worker.ps1`](tools/start-worker.ps1) | Gizli anahtar girişi ve tek kopya başlatıcı (Windows) |
 | [`templates/tr/`](templates/tr), [`templates/en/`](templates/en) | `setup`'ın ürettiği her şey; metni değiştirmek için düzenle |
+| [`pyproject.toml`](pyproject.toml), [`agent_topography/`](agent_topography) | Kurulabilir paket: `topo` komutu yukarıdaki araçları çağırır |
 | [`docs/tr/`](docs/tr) | [Topografi](docs/tr/TOPOGRAFI.md) · [Protokol](docs/tr/KANAL-PROTOKOLU.md) · [Özelleştir](docs/tr/OZELLESTIR.md) · [Saha notları](docs/tr/SAHA-NOTLARI.md) · [Bir yapay zekâ ajanıyla kurulum](docs/tr/AI-KURULUM.md) |
 | [`manifest/`](manifest) | Bu düzenin kullandığı MCP'ler, eklentiler ve skill'ler |
 

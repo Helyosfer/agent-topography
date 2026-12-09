@@ -10,8 +10,8 @@ Bu şerit bir sohbet ajanı değil, `tools/api-worker.py` betiğidir ({{agent_mo
 ## Başlatma
 
 ```
-python {{api_worker}} --config {{config}} --lane {{lane}}          # sürekli döngü
-python {{api_worker}} --config {{config}} --lane {{lane}} --dry-run   # API'ye gitmeden dene
+{{worker_cmd}} --config {{config}} --lane {{lane}}          # sürekli döngü
+{{worker_cmd}} --config {{config}} --lane {{lane}} --dry-run   # API'ye gitmeden dene
 ```
 
 ## Kurallar

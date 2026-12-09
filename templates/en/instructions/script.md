@@ -10,8 +10,8 @@ This lane is not a chat agent but the `tools/api-worker.py` script ({{agent_mode
 ## Start
 
 ```
-python {{api_worker}} --config {{config}} --lane {{lane}}            # standing loop
-python {{api_worker}} --config {{config}} --lane {{lane}} --dry-run  # try without calling the API
+{{worker_cmd}} --config {{config}} --lane {{lane}}            # standing loop
+{{worker_cmd}} --config {{config}} --lane {{lane}} --dry-run  # try without calling the API
 ```
 
 ## Rules

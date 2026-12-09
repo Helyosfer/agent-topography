@@ -6,6 +6,25 @@ Düzenleyeceğin tek dosya [`topography.toml`](../../topography.toml). Gerisini 
 
 ---
 
+## Kurulum
+
+```bash
+pipx install git+https://github.com/Helyosfer/agent-topography          # ya da: uv tool install git+…
+pipx install "agent-topography[worker] @ git+https://github.com/Helyosfer/agent-topography"   # + API işçisi
+```
+
+Bu, PATH'e `topo` komutunu ekler. Bu rehberdeki her komutun iki yazılışı var:
+
+| Kuruluysa | Klondan |
+|---|---|
+| `topo init`, `topo setup`, `topo status` … | `python tools/channel.py init`, `… setup`, `… status` … |
+| `topo guard install` … | `python tools/guard.py install` … |
+| `topo worker --config …` | `python tools/api-worker.py --config …` |
+
+`topo` varsayılan olarak `./topography.toml`'u okur; proje klasöründen çalıştır (ya da `--config` ver). Ürettiği talimatlar da ajanlara `topo …` çalıştırmalarını söyler; `topo` PATH'te değilse (ör. `uvx` ile) tam `python -m agent_topography` komutunu yazar. Güncellemek için `pipx upgrade agent-topography` (ya da `uv tool upgrade agent-topography`), ardından `topo setup --refresh`.
+
+**`topo init`** bulunduğun klasöre örneklerden birinden yeni bir `topography.toml` yazar; dili, düzeni (`starter`, `two-agents`, `five-agents`), proje adını, depo ve kanal klasörlerini ve test komutunu sorar. `--yes` hiçbir şey sormaz, bayrakları kullanır (`--language`, `--layout`, `--name`, `--repo`, `--channel`, `--test-command`). Var olan dosyanın üzerine asla yazmaz.
+
 ## 10 dakikada kurulum
 
 **Gerekenler:** Python 3.11+ (kanal için ek paket yok), git. Windows, macOS ve Linux'ta çalışır.
@@ -235,7 +254,7 @@ Her tür, ortak kurallara (DUR anahtarı, döngü, öz denetim, %90 kuralı, sü
 
 **İki şerit aynı kotayı paylaşıyor.** Bağlı şeride `stop_with = "<öteki şerit>"` yaz. Öteki limite girince bu da durur, boşta kota yakmaz.
 
-**Koordinatör Claude değil.** `[coordinator]`'daki adları değiştir. Başlatma metni araçtan bağımsız; alt ajan desteği yoksa `subagents = ""` bırak. `guard.py claude-hook` yalnız Claude Code içindir; `guard.py pre-commit` kancası her araçta çalışır.
+**Koordinatör Claude değil.** `[coordinator]`'daki adları değiştir; [`examples/codex-leads.toml`](../../examples/codex-leads.toml) Codex'in yönettiği, Claude Code'un şerit olduğu örnek. Başlatma metni araçtan bağımsız; alt ajan desteği yoksa `subagents = ""` bırak. `guard.py claude-hook` yalnız Claude Code içindir; `guard.py pre-commit` kancası her araçta çalışır.
 
 **Mac / Linux kullanıyorum.** `channel.py`, `guard.py` ve `api-worker.py` her yerde çalışır. `.ps1` dosyaları yalnız Windows kolaylığıdır. API anahtarını kabuk profiline yaz: `export CHANNEL_WORKER_KEY=…` (depoya değil, `~/.zshrc` gibi yalnız senin okuduğun bir yere).
 

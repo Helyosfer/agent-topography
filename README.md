@@ -26,28 +26,40 @@ flowchart LR
 
 ## Quick start
 
-Python 3.11+ only, no packages to install. Windows, macOS and Linux.
+Python 3.11+, no other dependencies. Windows, macOS and Linux.
+
+**Install once** (either works; both put a `topo` command on your PATH):
 
 ```bash
-git clone https://github.com/Helyosfer/agent-topography
-cd agent-topography
-# edit topography.toml: your project, your agents, your quota pools and red lines
-python tools/channel.py setup --dry-run   # see what it will create
-python tools/channel.py setup
-python tools/channel.py doctor            # catches the usual setup mistakes
-python tools/guard.py install             # machine-enforced rules for every agent's commits
+pipx install git+https://github.com/Helyosfer/agent-topography
+uv tool install git+https://github.com/Helyosfer/agent-topography
 ```
+
+**Then, in your project folder:**
+
+```bash
+topo init                  # asks a few questions, writes topography.toml
+topo setup --dry-run       # shows what it will create
+topo setup                 # the channel, every agent's instructions, the kickoff texts
+topo doctor                # catches the usual setup mistakes
+topo guard install         # machine-enforced rules for every agent's commits
+```
+
+Try it without installing anything: `uvx --from git+https://github.com/Helyosfer/agent-topography topo init`. Prefer a clone? `git clone` the repo and run the same commands as `python tools/channel.py …` and `python tools/guard.py …`.
 
 `setup` creates the channel folder and, for every agent, standing instructions with rules **by lane type** plus a one-time kickoff text (`START.md`). Paste the coordinator's kickoff into your lead agent and each lane's into its agent. The loop then runs on its own.
 
 Set `language = "tr"` for a fully Turkish channel (instructions, folder names, log). Other languages: copy `templates/en/` (see [Customize → Language](docs/CUSTOMIZE.md#language)).
 
+**Any agent can lead.** The coordinator is whatever you put in `[coordinator]`: Claude Code with Codex as a helper, or the other way round ([`examples/codex-leads.toml`](examples/codex-leads.toml)), or Gemini, Cursor, anything that reads and writes files.
+
 | Ready-made config | What |
 |---|---|
-| [`topography.toml`](topography.toml) | Starter: coordinator + implementer + researcher + script worker |
-| [`examples/two-agents.toml`](examples/two-agents.toml) | Smallest: Claude + Codex on a web app |
+| [`topography.toml`](topography.toml) | Starter: coordinator + implementer + researcher + script worker (`topo init`) |
+| [`examples/two-agents.toml`](examples/two-agents.toml) | Smallest: Claude + Codex on a web app (`topo init --layout two-agents`) |
 | [`examples/five-agents.toml`](examples/five-agents.toml) | The setup this repo describes: five agents, four quota pools, an engine lock |
-| [`examples/turkish.toml`](examples/turkish.toml) | A Turkish channel |
+| [`examples/codex-leads.toml`](examples/codex-leads.toml) | Roles reversed: Codex coordinates, Claude Code is a lane |
+| [`examples/turkish.toml`](examples/turkish.toml) | A Turkish channel (`topo init --language tr`) |
 
 ## Four ideas
 
@@ -86,11 +98,12 @@ Set `language = "tr"` for a fully Turkish channel (instructions, folder names, l
 | Path | What |
 |---|---|
 | [`topography.toml`](topography.toml), [`examples/`](examples) | Configs |
-| [`tools/channel.py`](tools/channel.py) | Setup and daily commands |
+| [`tools/channel.py`](tools/channel.py) | Setup and daily commands (`topo …` when installed) |
 | [`tools/guard.py`](tools/guard.py) | Hooks that enforce the hard rules |
 | [`tools/api-worker.py`](tools/api-worker.py) | The script lane: a budget-capped Claude API worker (`pip install anthropic`) |
 | [`tools/set-key.ps1`](tools/set-key.ps1), [`tools/start-worker.ps1`](tools/start-worker.ps1) | Hidden key entry and a singleton launcher (Windows) |
 | [`templates/en/`](templates/en), [`templates/tr/`](templates/tr) | Everything `setup` generates; edit to change the wording |
+| [`pyproject.toml`](pyproject.toml), [`agent_topography/`](agent_topography) | The installable package: the `topo` command wraps the tools above |
 | [`docs/`](docs) | [Topography](docs/TOPOGRAPHY.md) · [Protocol](docs/PROTOCOL.md) · [Customize](docs/CUSTOMIZE.md) · [Field notes](docs/FIELD-NOTES.md) · [Setup by an AI agent](docs/AI-SETUP.md) · [Turkish](docs/tr) |
 | [`manifest/`](manifest) | The MCP servers, plugins and skills this setup uses |
 

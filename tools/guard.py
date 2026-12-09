@@ -126,7 +126,8 @@ def claude_hook(c: dict) -> int:
 def install(c: dict, extra: list[str]) -> int:
     me = pathlib.Path(__file__).resolve().as_posix()
     cfg = pathlib.Path(c["_file"]).as_posix()
-    line = f'python "{me}" pre-commit --config "{cfg}" || exit 1'
+    exe = pathlib.Path(sys.executable).as_posix()
+    line = f'"{exe}" "{me}" pre-commit --config "{cfg}" || exit 1'
     repos = [channel.expand(c["project"]["repo"])] + [channel.expand(r) for r in extra]
     if c["coordinator"].get("worktree"):
         repos.append(channel.expand(c["coordinator"]["worktree"]))
@@ -159,7 +160,8 @@ def install(c: dict, extra: list[str]) -> int:
 
 def print_settings(c: dict) -> int:
     me = pathlib.Path(__file__).resolve().as_posix()
-    cmd = f'python "{me}" claude-hook --config "{pathlib.Path(c["_file"]).as_posix()}"'
+    exe = pathlib.Path(sys.executable).as_posix()
+    cmd = f'"{exe}" "{me}" claude-hook --config "{pathlib.Path(c["_file"]).as_posix()}"'
     print(json.dumps({"hooks": {"PreToolUse": [{
         "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [{"type": "command", "command": cmd}]}]}}, indent=2))

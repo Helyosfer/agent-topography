@@ -42,7 +42,7 @@ Doğru bir `DURDU` başarıdır ve `KABUL` alır; istek yanlışsa {{coordinator
 
 `YYYYMMDD-HHMM-<gönderen>-<kısa-ad>` · istek `<kimlik>.md` · sonuç `<kimlik>.SONUC.md` · aynı dakikada ikinci istek: sona `-2`.
 
-Yeni istek açmanın kısa yolu: `python {{channel_py}} request --config {{config}} --lane <şerit> --name <kısa-ad> --title "<Başlık>"`
+Yeni istek açmanın kısa yolu: `{{channel_cmd}} request --config {{config}} --lane <şerit> --name <kısa-ad> --title "<Başlık>"`
 
 ## İstek biçimi
 

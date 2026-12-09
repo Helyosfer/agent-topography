@@ -3,6 +3,7 @@
 
 Python 3.11+ standard library only. Works on Windows, macOS and Linux.
 
+  python tools/channel.py init     [--layout starter|two-agents|five-agents] [--language en|tr] [--yes]
   python tools/channel.py setup    [--config topography.toml] [--refresh] [--dry-run]
   python tools/channel.py status   [--config …]
   python tools/channel.py request  --lane codex --name short-name --title "Title" [--sender claude] [--priority urgent] [--after <id>]
@@ -12,6 +13,7 @@ Python 3.11+ standard library only. Works on Windows, macOS and Linux.
   python tools/channel.py reclaim  --lane codex [--id <id> …] [--force]
   python tools/channel.py doctor
 
+init     Writes a new topography.toml in the current folder from an example (asks a few questions).
 setup    Creates the folders, the channel README, every lane's instructions and the kickoff texts.
          Never overwrites an existing file. --refresh regenerates only files that still carry the
          "generated" marker (delete the marker line from a file you edited by hand to protect it).
@@ -39,11 +41,31 @@ import sys
 import time
 import tomllib
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+HERE = pathlib.Path(__file__).resolve().parent
+# Two layouts: a clone of the repo (tools/channel.py, templates/ next to tools/) or the installed
+# package (agent_topography/channel.py with templates/ inside it). Everything below works in both.
+PACKAGED = (HERE / "templates").is_dir()
+ROOT = HERE if PACKAGED else HERE.parent
 TEMPLATES = ROOT / "templates"
-DEFAULT_CONFIG = ROOT / "topography.toml"
+EXAMPLES = ROOT / "examples"
+STARTER = ROOT / ("starter.toml" if PACKAGED else "topography.toml")
+# The config in the current folder wins; a clone falls back to the repo's own topography.toml.
+_CWD_CONFIG = pathlib.Path.cwd() / "topography.toml"
+DEFAULT_CONFIG = _CWD_CONFIG if (_CWD_CONFIG.exists() or PACKAGED) else ROOT / "topography.toml"
 LANE_TYPES = ("implementer", "read-only", "research", "script")
 LANGUAGES = ("en", "tr")
+
+
+def tool_command(tool: str) -> str:
+    """How generated documents tell agents to run a tool: `topo …` when installed, else the script path."""
+    if PACKAGED:
+        import shutil
+        if shutil.which("topo"):
+            return "topo" if tool == "channel" else f"topo {tool}"
+        exe = pathlib.Path(sys.executable).as_posix()
+        return f"{exe} -m agent_topography" + ("" if tool == "channel" else f" {tool}")
+    script = {"channel": "channel.py", "guard": "guard.py", "worker": "api-worker.py"}[tool]
+    return f"python {(ROOT / 'tools' / script).as_posix()}"
 
 # Channel vocabulary per language. Folder and file names are part of the protocol:
 # every tool (channel.py, api-worker.py) reads them from here.
@@ -238,7 +260,7 @@ def common_values(c: dict) -> dict:
     tr = lang(c) == "tr"
     lock_rule = ""
     if lock["enabled"]:
-        cmd = f"python {posix(ROOT / 'tools' / 'channel.py')} lock"
+        cmd = f"{tool_command('channel')} lock"
         cfg = f"--config {posix(c['_file'])}"
         if tr:
             lock_rule = (f"- **Kilit ({lock['resource']}):** başlatmadan önce `{cmd} acquire {cfg} --agent {{AGENT}} "
@@ -267,7 +289,7 @@ def common_values(c: dict) -> dict:
         "test_command": r["test_command"] or ("(test komutu tanımlı değil)" if tr else "(no test command configured)"),
         "red_lines": bullets(c, r["red_lines"]),
         "lock_rule": lock_rule, "protected": protected,
-        "channel_py": posix(ROOT / "tools" / "channel.py"), "api_worker": posix(ROOT / "tools" / "api-worker.py"),
+        "channel_cmd": tool_command("channel"), "worker_cmd": tool_command("worker"),
         "config": posix(c["_file"]),
         "stop_file": posix(ch / N(c)["stop"]),
     }
@@ -450,9 +472,9 @@ def cmd_setup(c: dict, args) -> int:
           f"\n  1. Paste {ch / n['coordinator'] / n['start']} into the coordinator session."
           "\n  2. Paste each lane's start text into that agent once:"
           + "".join(f"\n     · {a['name']}: {lane_dir(c, a['lane']) / n['start']}" for a in c["agent"] if a["type"] != "script")
-          + "".join(f"\n  3. Start the script worker: python {ROOT / 'tools' / 'api-worker.py'} --config {c['_file']} "
+          + "".join(f"\n  3. Start the script worker: {tool_command('worker')} --config {c['_file']} "
                     f"--lane {a['lane']}" for a in c["agent"] if a["type"] == "script")
-          + f"\n  Status: python {ROOT / 'tools' / 'channel.py'} status --config {c['_file']}")
+          + f"\n  Status: {tool_command('channel')} status --config {c['_file']}")
     return 0
 
 
@@ -674,11 +696,107 @@ def cmd_doctor(c: dict, args) -> int:
     hook = repo / ".git" / "hooks" / "pre-commit"
     guarded = hook.exists() and "guard.py" in read(hook)
     print((ok if guarded else warn) + "guard pre-commit hook " +
-          ("installed" if guarded else "not installed  → python tools/guard.py install"))
+          ("installed" if guarded else f"not installed  → {tool_command('guard')} install"))
     if (ch / N(c)["stop"]).exists():
         print(warn + f"STOP switch is on: {read(ch / N(c)['stop']).strip()}")
     print("\n" + ("No problems found." if not problems else f"{problems} problem(s) found."))
     return 1 if problems else 0
+
+
+# ─────────────────────────────── init ────────────────────────────────
+
+LAYOUTS = {
+    "starter": "coordinator + implementer + researcher + script worker",
+    "two-agents": "coordinator + one implementer (the smallest setup)",
+    "five-agents": "coordinator + four lanes, shared quota, an engine lock",
+}
+
+
+def layout_file(layout: str, language: str) -> pathlib.Path:
+    if layout == "starter":
+        return EXAMPLES / "turkish.toml" if language == "tr" else STARTER
+    return EXAMPLES / f"{layout}.toml"
+
+
+def toml_str(value: str) -> str:
+    import json
+    return json.dumps(value, ensure_ascii=False)
+
+
+def set_key(text: str, section: str | None, key: str, value: str) -> str:
+    """Replace the first `key = …` line of a section ([project]) or of the top level (section None)."""
+    lines = text.splitlines(keepends=True)
+    current = None
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("["):
+            current = stripped.strip("[]").strip()
+            continue
+        if current == section and re.match(rf"{re.escape(key)}\s*=", stripped):
+            comment = ""
+            m = re.search(r"\s+#.*$", line.rstrip("\n"))
+            if m and not line.strip().startswith("#"):
+                comment = "   " + m.group(0).strip()
+            lines[i] = f"{key} = {value}{comment}\n"
+            return "".join(lines)
+    if section is None:
+        return f"{key} = {value}\n" + text
+    return text
+
+
+def ask(question: str, default: str) -> str:
+    try:
+        answer = input(f"{question} [{default}]: ").strip()
+    except EOFError:
+        answer = ""
+    return answer or default
+
+
+def cmd_init(args) -> int:
+    target = pathlib.Path(args.path).resolve()
+    if target.exists():
+        print(f"{target} already exists; nothing changed. Edit it, or pass --path for a new file.")
+        return 1
+    here = pathlib.Path.cwd()
+    interactive = sys.stdin.isatty() and not args.yes
+    language = args.language or "en"
+    layout = args.layout or "starter"
+    name = args.name or here.name
+    repo = args.repo or here.as_posix()
+    if interactive:
+        print("Agent topography · a new topography.toml (Enter keeps the value in brackets)\n")
+        language = ask("Language of the generated channel (en / tr)", language)
+        print("Layouts: " + "; ".join(f"{k}: {v}" for k, v in LAYOUTS.items()))
+        layout = ask("Layout", layout)
+        name = ask("Project name", name)
+        repo = ask("Repository folder the agents work in", repo)
+    if language not in LANGUAGES or layout not in LAYOUTS:
+        print(f"language must be one of {', '.join(LANGUAGES)}; layout one of {', '.join(LAYOUTS)}")
+        return 1
+    channel = args.channel or (pathlib.Path(repo).expanduser().parent / f"{pathlib.Path(repo).name}-channel").as_posix()
+    if interactive:
+        channel = ask("Channel folder (keep it outside the repository)", channel)
+    test = args.test_command or ""
+    if interactive:
+        test = ask("Command that runs your tests (empty if none)", test)
+
+    text = layout_file(layout, language).read_text(encoding="utf-8")
+    text = set_key(text, None, "language", toml_str(language))
+    text = set_key(text, "project", "name", toml_str(name))
+    text = set_key(text, "project", "repo", toml_str(repo))
+    text = set_key(text, "project", "channel", toml_str(channel))
+    text = set_key(text, "coordinator", "worktree", toml_str(""))
+    text = set_key(text, "rules", "test_command", toml_str(test))
+    target.write_text(text, encoding="utf-8")
+    cmd = tool_command("channel")
+    print(f"\nWrote {target}\n"
+          f"\nNext:\n"
+          f"  1. Open it and describe your agents: names, tools, quota pools, tasks, red lines.\n"
+          f"  2. {cmd} setup --dry-run     (shows what it will create)\n"
+          f"  3. {cmd} setup\n"
+          f"  4. {cmd} doctor\n"
+          f"  5. {tool_command('guard')} install   (machine-enforced rules for every agent's commits)")
+    return 0
 
 
 def main() -> int:
@@ -689,6 +807,15 @@ def main() -> int:
     common.add_argument("--config", type=pathlib.Path, default=DEFAULT_CONFIG, help="config file (topography.toml)")
     sub = ap.add_subparsers(dest="command", required=True)
 
+    p = sub.add_parser("init", help="write a new topography.toml in this folder (asks a few questions)")
+    p.add_argument("--path", default="topography.toml", help="where to write it (default: ./topography.toml)")
+    p.add_argument("--layout", choices=list(LAYOUTS), help="which example to start from (default: starter)")
+    p.add_argument("--language", choices=list(LANGUAGES))
+    p.add_argument("--name", help="project name (default: this folder's name)")
+    p.add_argument("--repo", help="repository folder (default: this folder)")
+    p.add_argument("--channel", help="channel folder (default: <repo>-channel next to the repository)")
+    p.add_argument("--test-command", help="command that runs your tests")
+    p.add_argument("--yes", action="store_true", help="ask nothing; use the flags and defaults")
     p = sub.add_parser("setup", parents=[common], help="set up the channel from the config")
     p.add_argument("--refresh", action="store_true", help="regenerate generated files from the config")
     p.add_argument("--dry-run", action="store_true", help="show what would be done, write nothing")
@@ -721,6 +848,8 @@ def main() -> int:
     p.add_argument("--force", action="store_true")
 
     args = ap.parse_args()
+    if args.command == "init":
+        return cmd_init(args)
     try:
         c = load_config(args.config)
     except ConfigError as e:
