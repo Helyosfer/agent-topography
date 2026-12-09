@@ -1,0 +1,30 @@
+{
+  "_not": "Bu dosya ~/.claude/settings.json'a BİRLEŞTİRİLİR, üzerine yazılmaz. Yalnız eksik anahtarlar eklenir.",
+  "extraKnownMarketplaces": {
+    "anti-slop": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/miqdadbadjuber/anti-slop.git"
+      }
+    },
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "youdotcom-agent-skills@claude-plugins-official": true,
+    "tavily@claude-plugins-official": true,
+    "exa@claude-plugins-official": true,
+    "antislop@anti-slop": true,
+    "superpowers@claude-plugins-official": true
+  },
+  "resmiMarketplace": {
+    "claude-plugins-official": {
+      "source": "github",
+      "repo": "anthropics/claude-plugins-official"
+    }
+  }
+}
