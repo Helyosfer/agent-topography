@@ -1,0 +1,108 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Agent topography · config file
+#
+#  To set up your own channel, edit only this file, then run:
+#      python tools/channel.py setup
+#
+#  This is a STARTER example: 1 coordinator + 3 lanes.
+#  Smaller:  examples/two-agents.toml     Larger:  examples/five-agents.toml
+#  Every field is explained in docs/CUSTOMIZE.md
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Language of the generated channel: instructions, folder names, log.
+#   "en" → inbox/ working/ results/ archive/ · LOG.md · INSTRUCTIONS.md
+#   "tr" → istek/ isleniyor/ sonuc/ arsiv/ · GUNLUK.md · TALIMAT.md
+language = "en"
+
+[project]
+name        = "My project"
+description = "One sentence on what you are building (agents read this every session)"
+repo        = "~/my-project"           # the main repository (where agents work)
+channel     = "~/my-project-channel"   # the channel folder; keeping it OUTSIDE the repo is recommended
+
+# ── Coordinator: splits the work, writes requests, reviews every result ──────
+[coordinator]
+name  = "Claude"
+tool  = "Claude Code"
+model = "Claude Opus 5.5"
+quota = "Claude Max"
+# Which sub-agents get heavy and mechanical work (leave empty if none)
+subagents = "design-heavy work: Opus · mechanical work: Sonnet"
+# Its own git worktree, so it never collides with a lane that writes to the same repo. "" if none.
+worktree = "~/my-project-coordinator"
+
+# ── Rules shared by every lane ──────────────────────────────────────────────
+[rules]
+quota_threshold   = 90    # % — no new request is taken at this usage
+queue_limit       = 2     # most waiting requests per lane
+heartbeat_minutes = 30    # no heartbeat for this long (while work waits) = "agent stalled"
+context_threshold = 35    # % — the coordinator starts no new work above this context use
+context_limit     = 40    # % — hard limit: hand off to a sub-agent or a fresh session
+placeholder_email = "agent@example.org"   # for APIs that ask for an email; NEVER a personal address
+
+# The command that runs your tests (implementer lanes run it for every change). "" if none.
+test_command = "<your test command>"
+
+# Project-specific red lines (the general safety rules are already in every instruction file)
+red_lines = [
+  "Only the coordinator changes the protected core: <file or folder>",
+  "No paid or unclearly licensed assets",
+]
+
+# Files no agent may change (SHA256 compared at the start and end of every task)
+protected_files = []
+
+# Is there a heavy resource only one agent may use at a time?
+# (game engine, GPU, local database, emulator …) If not, enabled = false.
+[rules.lock]
+enabled         = false
+resource        = "Unreal Editor"
+process_pattern = "^Unreal(Editor|BuildTool)"   # regular expression matching the process name
+
+# ── Lanes ───────────────────────────────────────────────────────────────────
+# type: implementer → writes in the repo, runs tests, commits
+#       read-only   → never touches the repo; produces drafts and reports
+#       research    → works in a browser: sources, licenses, prices, free assets
+#       script      → a script worker calling an API (tools/api-worker.py); text only
+
+[[agent]]
+name  = "Codex"
+lane  = "codex"
+type  = "implementer"
+tool  = "Codex CLI"
+model = "GPT-6.2 Sol"
+quota = "ChatGPT Plus"
+tasks = [
+  "Narrow code and data fixes with clear acceptance criteria",
+  "Test runs and result reports",
+]
+poll_minutes = 5
+extra_rules  = []
+
+[[agent]]
+name  = "Researcher"
+lane  = "research"
+type  = "research"
+tool  = "Antigravity"
+model = "Gemini"
+quota = "Google AI Pro"
+tasks = [
+  "Academic sources and documents (citation, DOI, page, short quote)",
+  "License and price research",
+]
+poll_minutes = 3
+extra_rules  = []
+
+[[agent]]
+name  = "Haiku"
+lane  = "haiku"
+type  = "script"
+tool  = "tools/api-worker.py"
+model = "claude-haiku-5-5"
+quota = "Claude API credit"
+tasks = [
+  "Summaries of reports and logs",
+  "Data file consistency checks",
+  "First-pass review of an implementer's report",
+]
+budget_usd = 20   # stops taking requests at this spend

@@ -1,0 +1,104 @@
+# The setup this repo describes (docs/TOPOGRAPHY.md): an Unreal Engine 5 / C++ game project,
+# one coordinator + four lanes, four quota pools, a shared Unreal lock.
+#   python tools/channel.py setup --config examples/five-agents.toml
+
+language = "en"
+
+[project]
+name        = "Game project"
+description = "Unreal Engine 5 / C++; a physics-based simulator and a forensic investigation game built on it"
+repo        = "~/Documents/GameProject"
+channel     = "~/Documents/GameProject-requests/CHANNEL"
+
+[coordinator]
+name      = "Claude"
+tool      = "Claude Code"
+model     = "Claude Opus 5.5"
+quota     = "Claude Max 5x"
+subagents = "design-heavy C++/animation work: Opus · mechanical work: Sonnet"
+worktree  = "~/Documents/GameProject-g2"
+
+[rules]
+quota_threshold   = 90
+queue_limit       = 2
+heartbeat_minutes = 30
+context_threshold = 35
+context_limit     = 40
+placeholder_email = "agent@example.org"
+test_command      = "UnrealEditor-Cmd <project>.uproject -ExecCmds=\"Automation RunTests <Suite>;Quit\" -unattended -nullrhi"
+red_lines = [
+  "The physics core, case answers and calibration constants are the coordinator's area only",
+  "No assets made with generative AI; no real brands, logos or flags",
+  "Only free assets cleared for commercial use (CC0, CC-BY, the platform's standard license); no NC",
+  "Unreal always runs -unattended; the game window off-screen (-RenderOffscreen) or on a second monitor",
+]
+protected_files = [
+  "ue5/Saved/Config/WindowsEditor/GameUserSettings.ini",
+  "ue5/Saved/SaveGames/Progress.sav",
+]
+
+[rules.lock]
+enabled         = true
+resource        = "Unreal Editor / UAT / packaged game"
+process_pattern = "^Unreal(Editor|BuildTool)"
+
+[[agent]]
+name  = "Codex"
+lane  = "codex"
+type  = "implementer"
+tool  = "Codex CLI"
+model = "GPT-6.2 Sol"
+quota = "ChatGPT Plus"
+tasks = [
+  "Narrow code and data fixes with clear acceptance criteria",
+  "Test and gameplay-bot runs, frame comparisons",
+  "Report sections and document lines",
+]
+poll_minutes = 5
+extra_rules = [
+  "Never commit, delete or change the untracked asset packs in the main folder",
+  "Revert gameplay outputs produced after a bot run exactly as the request says",
+]
+
+[[agent]]
+name  = "Luna"
+lane  = "luna"
+type  = "read-only"
+tool  = "Codex CLI"
+model = "a lighter model"
+quota = "ChatGPT Plus (shared with Codex)"
+tasks = [
+  "Translation consistency sweeps",
+  "Document freshness checks (stale numbers, finished work still shown as open)",
+  "Store copy and license-scope checks",
+]
+poll_minutes = 5
+stop_with = "codex"   # same quota pool: stop when Codex hits its limit
+
+[[agent]]
+name  = "Hydrogen"
+lane  = "hydrogen"
+type  = "research"
+tool  = "Antigravity"
+model = "Gemini"
+quota = "Google AI Pro"
+tasks = [
+  "Academic sources: citation, DOI, access, page, quote of at most 25 words",
+  "Adding free assets to the library on the asset store; license and page research",
+]
+poll_minutes = 3
+extra_rules = ["Open the preview before proposing an asset: report any real brand, logo or flag"]
+
+[[agent]]
+name  = "Haiku"
+lane  = "haiku"
+type  = "script"
+tool  = "tools/api-worker.py"
+model = "claude-haiku-5-5"
+quota = "Claude API credit ($100)"
+tasks = [
+  "Checking translation lines, summarizing reports and logs",
+  "Data file consistency, comparing a citation with the PDF text",
+  "First-pass review of Codex reports",
+]
+budget_usd = 90

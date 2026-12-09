@@ -1,29 +1,29 @@
-# Skill listesi
+# Skills
 
-Skill kaynakları bu depoda tutulmaz (üçüncü taraf içerik içerebilir). Burası **hangi skill'lerin kullanıldığını** ve **nereden geldiğini** söyler.
+Skill sources are not kept in this repo (they may contain third-party content). This page says **which skills are used** and **where they come from**.
 
-## Eklentilerle gelenler ([`claude-plugins.json`](claude-plugins.json))
+## From plugins ([`claude-plugins.json`](claude-plugins.json))
 
-| Eklenti | İçerdiği |
+| Plugin | Contains |
 |---|---|
-| `superpowers` | Süreç skill'leri: brainstorming, plan yazma, test önce, sistematik hata ayıklama, kod inceleme, doğrulama |
-| `antislop` | Yapay zekâ kokan yazı ve arayüz temizliği |
-| `tavily`, `exa`, `youdotcom-agent-skills` | Web araması ve araştırma |
+| `superpowers` | Process skills: brainstorming, writing plans, test first, systematic debugging, code review, verification |
+| `antislop` | Cleaning up writing and UI that reads as AI-generated |
+| `tavily`, `exa`, `youdotcom-agent-skills` | Web search and research |
 
-## Ayrıca kurulması gerekenler
+## Installed separately
 
-| Skill | Kaynak | Not |
+| Skill | Source | Note |
 |---|---|---|
-| `graphify` | Python paketi `graphifyy` (`uv tool install graphifyy`; adı doğrula) | Kurulumdan sonra `~/.claude/skills/graphify/` altında olduğunu doğrula. Çıktısı (`graphify-out/`) commit'e girmez |
+| `graphify` | Python package `graphifyy` (`uv tool install graphifyy`; check the name) | After installing, confirm it is under `~/.claude/skills/graphify/`. Its output (`graphify-out/`) is never committed |
 
-## Projeyle gelenler (örnek)
+## Project skills (example)
 
-Projeye özel skill'ler projenin kendi `.claude/skills/` klasöründe durur ve repoyla gelir. Bu düzendeki örnek:
+Project-specific skills live in the project's own `.claude/skills/` folder and travel with the repo. The example from this setup:
 
-| Skill | Ne için |
+| Skill | What for |
 |---|---|
-| `oyuncu-gozu` | Bir paket dizisi bitince oyunu ilk kez oynayan gözüyle değerlendirir (bot oynanış izi, hedefli kareler, UX kontrol listesi); bulguları önem ve kanıtla yazar, kod değiştirmez. Kırmızı çizgileri her yeni oturuma aynen taşır |
+| `player-eye` | When a series of packages is done, reviews the game like a first-time player (bot gameplay traces, targeted frames, a UX checklist); writes findings with severity and evidence and changes no code. It also carries the red lines into every new session unchanged |
 
-## Kaynağı bilinmeyenler
+## Unknown sources
 
-Kullanıcının makinesinde kurulu ama kaynağı bu depoda kayıtlı olmayan skill'leri **tahminle kurma**; kullanıcıya sor ya da eski makineden kopyalamasını iste (`~/.claude/skills/<ad>`).
+Never install a skill by guessing for one that exists on the user's machine but whose source is not recorded here; ask the user, or have them copy it from the old machine (`~/.claude/skills/<name>`).

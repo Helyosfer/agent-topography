@@ -1,0 +1,74 @@
+# Türkçe kanal: talimatlar, klasör adları ve günlük Türkçe üretilir.
+# (Ayar anahtarları her dilde aynıdır; yalnız language = "tr" ve metinler değişir.)
+#   python tools/channel.py setup --config examples/turkish.toml
+
+language = "tr"
+
+[project]
+name        = "Projem"
+description = "Kısa bir cümleyle ne yaptığın (ajanlar her oturumda bunu okur)"
+repo        = "~/projem"
+channel     = "~/projem-kanal"
+
+[coordinator]
+name      = "Claude"
+tool      = "Claude Code"
+model     = "Claude Opus 5.5"
+quota     = "Claude Max"
+subagents = "tasarım isteyen iş: Opus · mekanik iş: Sonnet"
+worktree  = "~/projem-koordinator"
+
+[rules]
+quota_threshold   = 90
+queue_limit       = 2
+heartbeat_minutes = 30
+context_threshold = 35
+context_limit     = 40
+placeholder_email = "ajan@example.org"
+test_command      = "npm test"
+red_lines = [
+  "Korunan çekirdek dosyaları yalnız koordinatör değiştirir",
+  "Ücretli ya da lisansı belirsiz varlık kullanılmaz",
+]
+protected_files = []
+
+[rules.lock]
+enabled = false
+
+[[agent]]
+name  = "Codex"
+lane  = "codex"
+type  = "implementer"
+tool  = "Codex CLI"
+model = "GPT-6.2 Sol"
+quota = "ChatGPT Plus"
+tasks = [
+  "Kabul ölçütü net, dar kapsamlı kod ve veri düzeltmeleri",
+  "Test koşuları ve sonuç raporu",
+]
+poll_minutes = 5
+extra_rules  = []
+
+[[agent]]
+name  = "Arastirmaci"
+lane  = "arastirma"
+type  = "research"
+tool  = "Antigravity"
+model = "Gemini"
+quota = "Google AI Pro"
+tasks = [
+  "Akademik kaynak ve belge araştırması (künye, DOI, sayfa, kısa alıntı)",
+  "Lisans ve fiyat araştırması",
+]
+poll_minutes = 3
+extra_rules  = []
+
+[[agent]]
+name       = "Haiku"
+lane       = "haiku"
+type       = "script"
+tool       = "tools/api-worker.py"
+model      = "claude-haiku-5-5"
+quota      = "Claude API kredisi"
+tasks      = ["Rapor ve günlük özeti", "Veri dosyası tutarlılık kontrolü"]
+budget_usd = 20

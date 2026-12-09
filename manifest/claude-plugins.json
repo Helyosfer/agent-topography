@@ -1,5 +1,5 @@
 {
-  "_not": "Bu dosya ~/.claude/settings.json'a BİRLEŞTİRİLİR, üzerine yazılmaz. Yalnız eksik anahtarlar eklenir.",
+  "_note": "MERGE this into ~/.claude/settings.json; never overwrite it. Add only the keys that are missing.",
   "extraKnownMarketplaces": {
     "anti-slop": {
       "source": {
@@ -21,7 +21,7 @@
     "antislop@anti-slop": true,
     "superpowers@claude-plugins-official": true
   },
-  "resmiMarketplace": {
+  "officialMarketplace": {
     "claude-plugins-official": {
       "source": "github",
       "repo": "anthropics/claude-plugins-official"

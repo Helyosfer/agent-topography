@@ -1,0 +1,99 @@
+# Ajan Topografisi
+
+**Yapay zekâ kod ajanlarından oluşan bir ekip için dosya tabanlı bir çalışma düzeni.** Bir koordinatör, her ajana bir şerit, tek bir ayar dosyası. Claude Code, Codex, bir tarayıcı ajanı ve bir API betiği, farklı şirketlerden olsalar da birbirinden habersiz aynı düzende çalışır.
+
+[English](README.md) · **[Kendi düzenini kur](docs/tr/OZELLESTIR.md)** · [Topografi](docs/tr/TOPOGRAFI.md) · [Kanal protokolü](docs/tr/KANAL-PROTOKOLU.md) · [Saha notları](docs/tr/SAHA-NOTLARI.md) · [Araçlar](tools)
+
+---
+
+Büyük bir projeyi tek başına tek modelle yürütünce iki duvara çarpılıyor: **bağlam kirleniyor** ve **en pahalı modelin kotası hafif işlerde eriyor.** Bu depo sorunu "daha iyi bir model" yerine **iş bölümüyle** çözen gerçek bir düzeni anlatıyor ve kopyalanabilir kılıyor: ajanlarını [`topography.toml`](topography.toml) dosyasına yaz, tek komut çalıştır, her ajana bir başlatma metni yapıştır.
+
+Bir Unreal Engine 5 / C++ oyunundaki aylarca süren gerçek oturumlardan doğdu, sonra başka projelerle (web uygulamaları, botlar, bir video hattı) sınandı. Buradaki her kural, o kural yokken bir şey ters gittiği için var: bkz. [saha notları](docs/tr/SAHA-NOTLARI.md).
+
+```mermaid
+flowchart LR
+    U(["👤 Sen"]) -- hedef · kırmızı çizgiler --> C["🧠 Koordinatör<br/>böler · denetler · commit"]
+    C -- "istek/" --> K[("📁 kanal/")]
+    K --> CX["⚙️ Uygulayıcı<br/>kod · test"] & LU["📝 Salt okuma<br/>taslak · denetim"] & H["🔎 Araştırma<br/>tarayıcı · kaynak"] & HK["⚡ Betik işçi<br/>API · bütçe tavanı"]
+    CX & LU & H & HK -- "sonuc/ + öz denetim" --> K
+    K -- SONUÇ --> C
+    C -- "KABUL / DÜZELT" --> K
+```
+
+## Hızlı başlangıç
+
+Yalnız Python 3.11+; kurulacak paket yok. Windows, macOS ve Linux.
+
+```bash
+git clone https://github.com/Helyosfer/agent-topography
+cd agent-topography
+# examples/turkish.toml'u topography.toml olarak kopyala ya da topography.toml'da language = "tr" yap;
+# projeni, ajanlarını, kota havuzlarını ve kırmızı çizgilerini yaz
+python tools/channel.py setup --dry-run   # ne oluşturacağını gör
+python tools/channel.py setup
+python tools/channel.py doctor            # bilinen kurulum hatalarını yakalar
+python tools/guard.py install             # her ajanın commit'inde makinenin tuttuğu kurallar
+```
+
+`setup` kanal klasörünü kurar ve her ajan için **şerit türüne göre** kuralları eklenmiş sürekli talimatı ve bir kez yapıştırılacak başlatma metnini (`BASLAT.md`) üretir. Koordinatörün başlatma metnini baş ajanına, her şeridinkini kendi ajanına yapıştır; döngü kendi kendine döner.
+
+Ayar anahtarları her dilde İngilizcedir. `language = "tr"` olunca talimatlar, klasör adları (`istek/ isleniyor/ sonuc/ arsiv/`) ve günlük (`GUNLUK.md`) Türkçe üretilir.
+
+| Hazır ayar | Ne |
+|---|---|
+| [`examples/turkish.toml`](examples/turkish.toml) | Türkçe kanal: koordinatör + uygulayıcı + araştırmacı + betik işçi |
+| [`examples/two-agents.toml`](examples/two-agents.toml) | En küçüğü: bir web uygulamasında Claude + Codex |
+| [`examples/five-agents.toml`](examples/five-agents.toml) | Bu deponun anlattığı düzen: beş ajan, dört kota havuzu, motor kilidi |
+
+## Dört fikir
+
+1. **Ajanlar API ile değil, dosyayla haberleşir.** Tek kanal klasörü; her ajana aynı yapıda bir şerit (`istek/ → isleniyor/ → sonuc/ → arsiv/`), bir nabız dosyası ve tek ortak günlük. Dosya okuyup yazabilen her araç katılabilir.
+2. **"BİTTİ" yetmez.** Her ajan önce kendi işini denetler (her kabul ölçütü ✔/✘ + kanıt, ayrıca neyi *doğrulamadığı*). Koordinatör kanıta kendisi bakar ve `KABUL` ya da `DÜZELT` yazar. Doğru bir `DURDU` başarıdır.
+3. **Güven onayla değil, kapılarla kurulur.** Ajanlar senden onay beklemez; çünkü neyi yapamayacakları yazılı (ödeme, giriş, mesaj, geri alınamaz adım), çarpışma kurallarla yönetilir (kilit, worktree, kuyruk sınırı, açık yollarla commit) ve kota yönetilir (%90 kuralı, `limit` nabzı, API bütçe tavanı).
+4. **En önemli kuralları makine tutar.** [`guard.py`](tools/guard.py), `git add -A`'yı, force-push'u, `--no-verify`'ı, `ANTHROPIC_API_KEY` ayarlamayı ve dokunulmaz dosya değişikliğini reddeder; hem Claude Code kancası hem de her ajanın takıldığı git pre-commit kancası olarak.
+
+## Günlük kullanım
+
+| Komut | Ne yapar |
+|---|---|
+| `channel.py status` | Kuyruklar, nabızlar, kilit, DUR anahtarı |
+| `channel.py request --lane codex --name giris-hatasi --title "…"` | Doğru kimlikle, kuyruk sınırına uyarak istek açar |
+| `channel.py watch` | Koordinatörün izleyicisi: yeni sonuçta ya da duran ajanda uyanır |
+| `channel.py lock acquire / release / status` | Paylaşılan tek ağır kaynak için yarışa dayanıklı kilit (motor, GPU, emülatör) |
+| `channel.py stop` · `resume` | Acil durdurma: her ajan sıradaki döngü adımında durur |
+| `channel.py reclaim --lane codex` | Duran şeridin bekleyen işini koordinatöre alır |
+| `channel.py setup --refresh` | Ayar değişince talimatları yeniden üretir; günlüğe, isteklere ve elle düzenlediklerine dokunmaz |
+
+## Doğduğu düzen
+
+| Ajan | Kota havuzu | Rol |
+|---|---|---|
+| **Claude Opus 5.5** (Claude Code) + Opus/Sonnet alt ajanlar | Claude Max | İşi böler, istek yazar, her sonucu denetler, mimari, commit |
+| **Codex** (GPT-6.2 Sol) | ChatGPT Plus | Kabul ölçütü yazılı uygulama, test, bot koşusu |
+| **Luna** | ChatGPT Plus (ortak) | Salt okuma: çeviri taraması, belge tazeliği, metin denetimi |
+| **Hidrojen** (Antigravity) | Google AI Pro | Tarayıcı: makale, lisans, fiyat, ücretsiz varlık |
+| **Haiku 5.5** (Claude API) | Ön ödemeli kredi, tavanlı | Kuyruğa bakan betik: özet, tutarlılık, ön denetim |
+| **Sen** | — | Döngüyü bir kez başlatırsın; giriş, ödeme, son karar |
+
+Sahada 12 gün: **91** iş paketi, **357** günlük satırı, **135** KABUL kararı, otomasyon testi **75 → 109**, hiçbiri gevşetilmedi. Ayrıntı: [Topografi](docs/tr/TOPOGRAFI.md).
+
+## Depoda ne var?
+
+| Yol | Ne |
+|---|---|
+| [`topography.toml`](topography.toml), [`examples/`](examples) | Ayar dosyaları |
+| [`tools/channel.py`](tools/channel.py) | Kurulum ve günlük komutlar |
+| [`tools/guard.py`](tools/guard.py) | Kesin kuralları zorlayan kancalar |
+| [`tools/api-worker.py`](tools/api-worker.py) | Betik şeridi: bütçe tavanlı Claude API işçisi (`pip install anthropic`) |
+| [`tools/set-key.ps1`](tools/set-key.ps1), [`tools/start-worker.ps1`](tools/start-worker.ps1) | Gizli anahtar girişi ve tek kopya başlatıcı (Windows) |
+| [`templates/tr/`](templates/tr), [`templates/en/`](templates/en) | `setup`'ın ürettiği her şey; metni değiştirmek için düzenle |
+| [`docs/tr/`](docs/tr) | [Topografi](docs/tr/TOPOGRAFI.md) · [Protokol](docs/tr/KANAL-PROTOKOLU.md) · [Özelleştir](docs/tr/OZELLESTIR.md) · [Saha notları](docs/tr/SAHA-NOTLARI.md) · [Bir yapay zekâ ajanıyla kurulum](docs/tr/AI-KURULUM.md) |
+| [`manifest/`](manifest) | Bu düzenin kullandığı MCP'ler, eklentiler ve skill'ler |
+
+Model ve abonelik adları örnektir; protokol hiçbir şirkete bağlı değildir. Bu depoda **gizli bilgi yoktur**: anahtar, şifre, sunucu adresi ya da kişisel veri yok.
+
+Tüketici aboneliklerini 7/24 gözetimsiz çalıştırmadan önce kullanım koşullarına bak; başsız (headless) çalışan bir işçi için harcama tavanlı bir API anahtarı daha sağlam seçenektir.
+
+## Lisans
+
+[MIT](LICENSE)

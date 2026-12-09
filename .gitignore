@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 graphify-out/
+budget.json
 butce.json
 .env
 *.local.toml

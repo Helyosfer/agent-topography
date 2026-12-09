@@ -1,0 +1,50 @@
+# The smallest setup: one coordinator + one implementer.
+# One software project, two subscriptions. No lock, no script worker.
+#   python tools/channel.py setup --config examples/two-agents.toml
+
+language = "en"
+
+[project]
+name        = "My web app"
+description = "A small SaaS built with Next.js; solo developer"
+repo        = "~/code/my-web-app"
+channel     = "~/code/my-web-app-channel"
+
+[coordinator]
+name      = "Claude"
+tool      = "Claude Code"
+model     = "Claude Opus 5.5"
+quota     = "Claude Pro"
+subagents = ""
+worktree  = "~/code/my-web-app-claude"
+
+[rules]
+quota_threshold   = 90
+queue_limit       = 2
+heartbeat_minutes = 30
+context_threshold = 35
+context_limit     = 40
+placeholder_email = "agent@example.org"
+test_command      = "npm test"
+red_lines = [
+  "Only the coordinator writes database migrations",
+  "Production environment variables and secrets are never touched",
+]
+protected_files = [".env.production"]
+
+[rules.lock]
+enabled = false
+
+[[agent]]
+name  = "Codex"
+lane  = "codex"
+type  = "implementer"
+tool  = "Codex CLI"
+model = "GPT-6.2 Sol"
+quota = "ChatGPT Plus"
+tasks = [
+  "Components and API endpoints with written acceptance criteria",
+  "Writing and fixing tests",
+]
+poll_minutes = 5
+extra_rules  = ["Adding a new dependency needs explicit permission in the request"]
