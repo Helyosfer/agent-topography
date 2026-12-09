@@ -513,33 +513,52 @@ def cmd_status(c: dict, args) -> int:
     return 0
 
 
-def cmd_request(c: dict, args) -> int:
+def new_request(c: dict, lane: str, name: str, title: str, sender: str | None = None,
+                priority: str = "normal", after: str | None = None, force: bool = False,
+                sections: dict[int, str] | None = None) -> pathlib.Path:
+    """Write a request into the lane's inbox and log it. Raises ValueError with a readable reason.
+
+    sections: optional bodies for the skeleton's `##` sections, by position (0 = goal, 1 = read first, …).
+    """
     n = N(c)
     lanes = {a["lane"]: a for a in c["agent"]}
-    if args.lane not in lanes:
-        print(f"Unknown lane: {args.lane} (lanes: {', '.join(lanes)})")
-        return 1
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.name):
-        print("--name may only contain lowercase letters, digits and dashes")
-        return 1
-    waiting = count(lane_dir(c, args.lane, "inbox"))
+    if lane not in lanes:
+        raise ValueError(f"Unknown lane: {lane} (lanes: {', '.join(lanes)})")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", name):
+        raise ValueError("name may only contain lowercase letters, digits and dashes")
+    waiting = count(lane_dir(c, lane, "inbox"))
     cap = rules(c)["queue_limit"]
-    if waiting >= cap and not args.force:
-        print(f"{args.lane} already has {waiting} waiting request(s) (limit {cap}). Use --force to add anyway.")
-        return 1
+    if waiting >= cap and not force:
+        raise ValueError(f"{lane} already has {waiting} waiting request(s) (limit {cap}). Use force to add anyway.")
     coord = c["coordinator"]["name"]
-    sender = args.sender or coord.lower()
-    base = f"{dt.datetime.now():%Y%m%d-%H%M}-{sender}-{args.name}"
+    sender = sender or coord.lower()
+    base = f"{dt.datetime.now():%Y%m%d-%H%M}-{sender}-{name}"
     rid, i = base, 2
-    while any((lane_dir(c, args.lane, s) / f"{rid}.md").exists() for s in ("inbox", "working", "archive")):
+    while any((lane_dir(c, lane, s) / f"{rid}.md").exists() for s in ("inbox", "working", "archive")):
         rid, i = f"{base}-{i}", i + 1
-    agent = lanes[args.lane]["name"]
-    text = n["request"].format(id=rid, title=args.title, sender=sender, agent=agent,
+    agent = lanes[lane]["name"]
+    text = n["request"].format(id=rid, title=title, sender=sender, agent=agent,
                                cc=n["cc"].format(coordinator=coord) if sender != coord.lower() else "",
-                               priority=n["priority"][args.priority], after=args.after or n["no_prereq"])
-    target = lane_dir(c, args.lane, "inbox") / f"{rid}.md"
+                               priority=n["priority"][priority], after=after or n["no_prereq"])
+    if sections:
+        head, *parts = re.split(r"(?m)^(?=## )", text)
+        for i, body in sections.items():
+            if body and i < len(parts):
+                heading = parts[i].splitlines()[0]
+                parts[i] = f"{heading}\n{body.strip()}\n\n"
+        text = head + "".join(parts)
+    target = lane_dir(c, lane, "inbox") / f"{rid}.md"
     target.write_text(text, encoding="utf-8")
-    append_log(c, f"{sender} · {rid} · " + n["log_request"].format(agent=agent, title=args.title))
+    append_log(c, f"{sender} · {rid} · " + n["log_request"].format(agent=agent, title=title))
+    return target
+
+
+def cmd_request(c: dict, args) -> int:
+    try:
+        target = new_request(c, args.lane, args.name, args.title, args.sender, args.priority, args.after, args.force)
+    except ValueError as e:
+        print(e)
+        return 1
     print(target)
     return 0
 

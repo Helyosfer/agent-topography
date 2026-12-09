@@ -42,6 +42,8 @@ A correct `STOPPED` is a success and gets `ACCEPT`; if the request itself was wr
 
 `YYYYMMDD-HHMM-<sender>-<short-name>` · request `<id>.md` · result `<id>.RESULT.md` · second request in the same minute: append `-2`.
 
+Agents with the `topography` MCP tools (`topo mcp`) do every step of this protocol with `channel_*` tool calls; the files and rules are the same.
+
 Shortcut for a new request: `{{channel_cmd}} request --config {{config}} --lane <lane> --name <short-name> --title "<Title>"`
 
 ## Request format

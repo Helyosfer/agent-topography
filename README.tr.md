@@ -51,6 +51,14 @@ Hiçbir şey kurmadan denemek için: `uvx --from git+https://github.com/Helyosfe
 
 Ayar anahtarları her dilde İngilizcedir. `language = "tr"` olunca talimatlar, klasör adları (`istek/ isleniyor/ sonuc/ arsiv/`) ve günlük (`GUNLUK.md`) Türkçe üretilir.
 
+**Ya da MCP araçları olarak.** `topo mcp` kanalı bir MCP sunucusu olarak açar. Claude Code, Codex, Cursor, Gemini CLI ya da herhangi bir MCP istemcisi kabuk komutu yerine araç çağrısıyla istek açar, sonuç bekler, inceler ve iş alır ([ayrıntılar](docs/tr/OZELLESTIR.md#mcp-sunucusu)):
+
+```bash
+pipx install --force "agent-topography[mcp] @ git+https://github.com/Helyosfer/agent-topography"
+claude mcp add topography -- topo mcp --config /yol/topography.toml
+codex mcp add topography -- topo mcp --config /yol/topography.toml
+```
+
 **Başa hangi ajan geçeceğini sen seçersin.** Koordinatör, `[coordinator]` bölümüne ne yazarsan odur: yanında Codex olan Claude Code, ya da tersi ([`examples/codex-leads.toml`](examples/codex-leads.toml)): Codex yönetir, Claude Code onun şeridinde çalışır. Gemini, Cursor ya da dosya okuyup yazabilen herhangi bir ajan da olur.
 
 | Hazır ayar | Ne |
@@ -99,6 +107,7 @@ Sahada 12 gün: **91** iş paketi, **357** günlük satırı, **135** KABUL kara
 | [`topography.toml`](topography.toml), [`examples/`](examples) | Ayar dosyaları |
 | [`tools/channel.py`](tools/channel.py) | Kurulum ve günlük komutlar (kuruluysa `topo …`) |
 | [`tools/guard.py`](tools/guard.py) | Kesin kuralları zorlayan kancalar |
+| [`tools/mcp_server.py`](tools/mcp_server.py) | Kanal, MCP araçları olarak (`topo mcp`) |
 | [`tools/api-worker.py`](tools/api-worker.py) | Betik şeridi: bütçe tavanlı Claude API işçisi (`pip install anthropic`) |
 | [`tools/set-key.ps1`](tools/set-key.ps1), [`tools/start-worker.ps1`](tools/start-worker.ps1) | Gizli anahtar girişi ve tek kopya başlatıcı (Windows) |
 | [`templates/tr/`](templates/tr), [`templates/en/`](templates/en) | `setup`'ın ürettiği her şey; metni değiştirmek için düzenle |

@@ -13,6 +13,7 @@ Prefer to have an AI agent do this with you? Give it [`AI-SETUP.md`](AI-SETUP.md
 ```bash
 pipx install git+https://github.com/Helyosfer/agent-topography          # or: uv tool install git+…
 pipx install "agent-topography[worker] @ git+https://github.com/Helyosfer/agent-topography"   # + the API worker
+pipx install "agent-topography[mcp] @ git+https://github.com/Helyosfer/agent-topography"      # + the MCP server
 ```
 
 This puts `topo` on your PATH. Every command in this guide has two spellings:
@@ -22,6 +23,7 @@ This puts `topo` on your PATH. Every command in this guide has two spellings:
 | `topo init`, `topo setup`, `topo status` … | `python tools/channel.py init`, `… setup`, `… status` … |
 | `topo guard install` … | `python tools/guard.py install` … |
 | `topo worker --config …` | `python tools/api-worker.py --config …` |
+| `topo mcp --config …` | `python tools/mcp_server.py --config …` |
 
 `topo` reads `./topography.toml` by default, so run it from your project folder (or pass `--config`). The instructions it generates tell agents to run `topo …` too; if `topo` is not on the PATH (for example under `uvx`), they get the full `python -m agent_topography` command instead (under `uvx`, the `uvx --from …` command). `uvx` is for trying it out: the git hooks `topo guard install` writes point at the interpreter that ran it, so install the tool before you use it day to day. Update with `pipx upgrade agent-topography` (or `uv tool upgrade agent-topography`), then `topo setup --refresh`.
 
@@ -285,6 +287,38 @@ python tools/guard.py checksums
 **A broken config.** The Claude Code hook fails open: if `topography.toml` can't be read, it prints the error and lets the tool call through, so a typo never locks every agent out of every tool. The git pre-commit hook and the other modes stop with the config error instead (exit 3), so commits are refused until you fix the config.
 
 ---
+
+## MCP server
+
+`topo mcp` serves the channel as MCP tools over stdio. Nothing about the protocol changes: the tools read and write the same files as `channel.py`, in the channel's language, so an agent on MCP and an agent that edits files work side by side. Start the server from the config it should serve; it reloads the config on every call.
+
+```bash
+pipx install --force "agent-topography[mcp] @ git+https://github.com/Helyosfer/agent-topography"
+# From a clone instead: pip install mcp, then use `python tools/mcp_server.py --config …` as the command.
+claude mcp add topography -- topo mcp --config /path/to/topography.toml     # Claude Code
+codex mcp add topography -- topo mcp --config /path/to/topography.toml      # Codex CLI
+```
+
+Cursor, Gemini CLI and other clients take the usual JSON entry:
+
+```json
+{ "mcpServers": { "topography": { "command": "topo", "args": ["mcp", "--config", "/path/to/topography.toml"] } } }
+```
+
+| Who | Tool | What it does |
+|---|---|---|
+| everyone | `channel_status` | Every lane's queue, heartbeat and stall state; the STOP switch and the lock |
+| | `channel_list` · `channel_read` · `channel_log` | List a folder, read a request or result, the last log lines |
+| | `channel_doctor` | The `doctor` checks |
+| coordinator | `channel_request` | Opens a filled-in request: goal and acceptance criteria are required; steps, invariants, read first, limits, do-not-touch, priority, prerequisite are optional |
+| | `channel_wait` | Waits for new results or a stalled lane (up to 55 min per call); returns a cursor to pass back so nothing is missed between calls |
+| | `channel_review` | Writes `ACCEPT` or `FIX → <id>` for a result to the log |
+| | `channel_stop` · `channel_resume` · `channel_reclaim` · `channel_lock` | The switches |
+| lane | `channel_take` | Resumes work in `working/`, else moves the next request whose prerequisite holds (urgent first) there; sets the heartbeat |
+| | `channel_heartbeat` | Writes the heartbeat with the time |
+| | `channel_submit_result` | Writes the result in the channel's format, archives the request, logs it, heartbeat idle |
+
+The server enforces what it can: no request or result while STOP is on, the queue limit, valid IDs, one result per request in `working/`. It does not replace `guard.py`: an agent can still use its shell, so keep the hooks installed.
 
 ## The API worker (optional)
 

@@ -42,6 +42,8 @@ Doğru bir `DURDU` başarıdır ve `KABUL` alır; istek yanlışsa {{coordinator
 
 `YYYYMMDD-HHMM-<gönderen>-<kısa-ad>` · istek `<kimlik>.md` · sonuç `<kimlik>.SONUC.md` · aynı dakikada ikinci istek: sona `-2`.
 
+`topography` MCP araçları (`topo mcp`) olan ajanlar bu protokolün her adımını `channel_*` araç çağrılarıyla yapar; dosyalar ve kurallar aynıdır.
+
 Yeni istek açmanın kısa yolu: `{{channel_cmd}} request --config {{config}} --lane <şerit> --name <kısa-ad> --title "<Başlık>"`
 
 ## İstek biçimi

@@ -11,6 +11,7 @@ Düzenleyeceğin tek dosya [`topography.toml`](../../topography.toml). Gerisini 
 ```bash
 pipx install git+https://github.com/Helyosfer/agent-topography          # ya da: uv tool install git+…
 pipx install "agent-topography[worker] @ git+https://github.com/Helyosfer/agent-topography"   # + API işçisi
+pipx install "agent-topography[mcp] @ git+https://github.com/Helyosfer/agent-topography"      # + MCP sunucusu
 ```
 
 Bu, PATH'e `topo` komutunu ekler. Bu rehberdeki her komutun iki yazılışı var:
@@ -20,6 +21,7 @@ Bu, PATH'e `topo` komutunu ekler. Bu rehberdeki her komutun iki yazılışı var
 | `topo init`, `topo setup`, `topo status` … | `python tools/channel.py init`, `… setup`, `… status` … |
 | `topo guard install` … | `python tools/guard.py install` … |
 | `topo worker --config …` | `python tools/api-worker.py --config …` |
+| `topo mcp --config …` | `python tools/mcp_server.py --config …` |
 
 `topo` varsayılan olarak `./topography.toml`'u okur; proje klasöründen çalıştır (ya da `--config` ver). Ürettiği talimatlar da ajanlara `topo …` çalıştırmalarını söyler; `topo` PATH'te değilse (ör. `uvx` ile) tam `python -m agent_topography` komutunu yazar (`uvx` altında `uvx --from …` komutunu). `uvx` denemek içindir: `topo guard install`'ın yazdığı git kancaları onu çalıştıran yorumlayıcıyı gösterir; günlük kullanımdan önce aracı kur. Güncellemek için `pipx upgrade agent-topography` (ya da `uv tool upgrade agent-topography`), ardından `topo setup --refresh`.
 
@@ -354,6 +356,38 @@ Her dokunulmaz dosyanın SHA256 özetini basar. Ajanlar bunu işin başında ve 
 Kancalar bozuk bir ayar dosyasında hatayı yüksek sesle yazar ama **açık kalır**: bir yazım hatası hiçbir ajanı bütün araçlardan kilitlemez.
 
 ---
+
+## MCP sunucusu
+
+`topo mcp` kanalı stdio üzerinden MCP araçları olarak açar. Protokolde hiçbir şey değişmez: araçlar `channel.py` ile aynı dosyaları kanalın dilinde okur ve yazar. Bu yüzden MCP kullanan bir ajanla dosyaları elle düzenleyen bir ajan yan yana çalışır. Sunucuyu, sunacağı ayar dosyasıyla başlat; ayarı her çağrıda yeniden okur.
+
+```bash
+pipx install --force "agent-topography[mcp] @ git+https://github.com/Helyosfer/agent-topography"
+# Klondan: pip install mcp, sonra komut olarak `python tools/mcp_server.py --config …` kullan.
+claude mcp add topography -- topo mcp --config /yol/topography.toml     # Claude Code
+codex mcp add topography -- topo mcp --config /yol/topography.toml      # Codex CLI
+```
+
+Cursor, Gemini CLI ve diğer istemciler bilinen JSON girdisini alır:
+
+```json
+{ "mcpServers": { "topography": { "command": "topo", "args": ["mcp", "--config", "/yol/topography.toml"] } } }
+```
+
+| Kim | Araç | Ne yapar |
+|---|---|---|
+| herkes | `channel_status` | Her şeridin kuyruğu, nabzı ve durma durumu; DUR anahtarı ve kilit |
+| | `channel_list` · `channel_read` · `channel_log` | Klasör listesi, bir isteği ya da sonucu okuma, günlüğün son satırları |
+| | `channel_doctor` | `doctor` denetimleri |
+| koordinatör | `channel_request` | Doldurulmuş istek açar: amaç ve kabul ölçütleri zorunlu; adımlar, değişmezler, önce oku, sınırlar, dokunma listesi, öncelik, ön koşul isteğe bağlı |
+| | `channel_wait` | Yeni sonucu ya da duran şeridi bekler (çağrı başına en çok 55 dk); geri verilecek bir imleç döndürür, çağrılar arasında hiçbir şey kaçmaz |
+| | `channel_review` | Bir sonuç için günlüğe `KABUL` ya da `DÜZELT → <kimlik>` yazar |
+| | `channel_stop` · `channel_resume` · `channel_reclaim` · `channel_lock` | Anahtarlar |
+| şerit | `channel_take` | `isleniyor/`'daki işe döner; yoksa ön koşulu tutan sıradaki isteği (önce acil) oraya taşır; nabzı yazar |
+| | `channel_heartbeat` | Nabzı saatle yazar |
+| | `channel_submit_result` | Sonucu kanalın biçiminde yazar, isteği arşivler, günlüğe ekler, nabzı boşa çeker |
+
+Sunucu zorlayabildiğini zorlar: DUR açıkken istek ya da sonuç yok, kuyruk sınırı, geçerli kimlik, `isleniyor/`'da isteği olan sonuç. `guard.py`'nin yerini tutmaz: ajan kabuğunu yine kullanabilir, kancalar kurulu kalsın.
 
 ## API betik işçisi (isteğe bağlı)
 

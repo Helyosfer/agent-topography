@@ -51,6 +51,14 @@ Try it without installing anything: `uvx --from git+https://github.com/Helyosfer
 
 Set `language = "tr"` for a fully Turkish channel (instructions, folder names, log). Other languages: copy `templates/en/` (see [Customize → Language](docs/CUSTOMIZE.md#language)).
 
+**Or as MCP tools.** `topo mcp` serves the channel as an MCP server, so Claude Code, Codex, Cursor, Gemini CLI or any MCP client opens requests, waits for results, reviews them and takes work with tool calls instead of shell commands ([details](docs/CUSTOMIZE.md#mcp-server)):
+
+```bash
+pipx install --force "agent-topography[mcp] @ git+https://github.com/Helyosfer/agent-topography"
+claude mcp add topography -- topo mcp --config /path/to/topography.toml
+codex mcp add topography -- topo mcp --config /path/to/topography.toml
+```
+
 **Any agent can lead.** The coordinator is whatever you put in `[coordinator]`: Claude Code with Codex as a helper, or the other way round ([`examples/codex-leads.toml`](examples/codex-leads.toml)), or Gemini, Cursor, anything that reads and writes files.
 
 | Ready-made config | What |
@@ -100,6 +108,7 @@ Set `language = "tr"` for a fully Turkish channel (instructions, folder names, l
 | [`topography.toml`](topography.toml), [`examples/`](examples) | Configs |
 | [`tools/channel.py`](tools/channel.py) | Setup and daily commands (`topo …` when installed) |
 | [`tools/guard.py`](tools/guard.py) | Hooks that enforce the hard rules |
+| [`tools/mcp_server.py`](tools/mcp_server.py) | The channel as MCP tools (`topo mcp`) |
 | [`tools/api-worker.py`](tools/api-worker.py) | The script lane: a budget-capped Claude API worker (`pip install anthropic`) |
 | [`tools/set-key.ps1`](tools/set-key.ps1), [`tools/start-worker.ps1`](tools/start-worker.ps1) | Hidden key entry and a singleton launcher (Windows) |
 | [`templates/en/`](templates/en), [`templates/tr/`](templates/tr) | Everything `setup` generates; edit to change the wording |

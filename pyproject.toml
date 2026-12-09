@@ -22,6 +22,7 @@ classifiers = [
 
 [project.optional-dependencies]
 worker = ["anthropic"]   # only the script lane (topo worker) calls the Claude API
+mcp = ["mcp>=1.10"]      # only `topo mcp` (the channel as MCP tools) needs the MCP SDK
 
 [project.scripts]
 topo = "agent_topography.cli:main"
@@ -40,6 +41,7 @@ packages = ["agent_topography"]
 "tools/channel.py" = "agent_topography/channel.py"
 "tools/guard.py" = "agent_topography/guard.py"
 "tools/api-worker.py" = "agent_topography/api_worker.py"
+"tools/mcp_server.py" = "agent_topography/mcp_server.py"
 "templates" = "agent_topography/templates"
 "examples" = "agent_topography/examples"
 "topography.toml" = "agent_topography/starter.toml"
