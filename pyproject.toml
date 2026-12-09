@@ -47,4 +47,4 @@ packages = ["agent_topography"]
 "topography.toml" = "agent_topography/starter.toml"
 
 [tool.hatch.build.targets.sdist]
-include = ["agent_topography", "tools", "templates", "examples", "topography.toml", "README.md", "LICENSE"]
+include = ["agent_topography", "tools", "templates", "examples", "topography.toml", "README.md", "INSTALL.md", "LICENSE"]

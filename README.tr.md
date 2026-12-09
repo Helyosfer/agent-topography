@@ -26,7 +26,15 @@ flowchart LR
 
 ## Hızlı başlangıç
 
-Python 3.11+; başka bağımlılık yok. Windows, macOS ve Linux.
+**En hızlısı: yapay zekâ ajanın kursun.** Proje klasöründe Claude Code'a, Codex'e ya da herhangi bir kodlama ajanına şunu yapıştır:
+
+```text
+Bu projeye agent-topography'yi kur: https://raw.githubusercontent.com/Helyosfer/agent-topography/main/INSTALL.md adresindeki adımları izle
+```
+
+Ajan `topo`'yu kurar, projeden çıkarabildiklerini kendisi bulur (test komutu, dil, koordinatör olarak kendisi), hangi başka ajanları kullandığını sana bir kez sorar, ayar dosyasını ve kanalı yazar, koruma kancasını kurar ve kanalı kendine MCP araçları olarak bağlar. İzlediği adımların tamamı [`INSTALL.md`](INSTALL.md)'de.
+
+**Elle:** Python 3.11+; başka bağımlılık yok. Windows, macOS ve Linux.
 
 **Bir kez kur** (ikisi de olur; ikisi de PATH'e `topo` komutunu ekler):
 

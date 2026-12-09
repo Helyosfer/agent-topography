@@ -299,7 +299,7 @@ claude mcp add topography -- topo mcp --config /path/to/topography.toml     # Cl
 codex mcp add topography -- topo mcp --config /path/to/topography.toml      # Codex CLI
 ```
 
-Cursor, Gemini CLI and other clients take the usual JSON entry:
+`topo mcp --print-config` prints these lines and the JSON below with absolute paths, which also work before `topo` is on PATH. Cursor, Gemini CLI and other clients take the usual JSON entry:
 
 ```json
 { "mcpServers": { "topography": { "command": "topo", "args": ["mcp", "--config", "/path/to/topography.toml"] } } }

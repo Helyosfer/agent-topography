@@ -520,11 +520,41 @@ def build():
     return server
 
 
+def launch_command(config: pathlib.Path) -> list[str]:
+    """The server's command line with absolute paths: works whatever is or isn't on PATH."""
+    exe = pathlib.Path(sys.executable).as_posix()
+    if ch.PACKAGED:
+        return [exe, "-m", "agent_topography", "mcp", "--config", config.as_posix()]
+    return [exe, pathlib.Path(__file__).resolve().as_posix(), "--config", config.as_posix()]
+
+
+def print_config(config: pathlib.Path) -> None:
+    import json
+    cmd = launch_command(config)
+    quoted = " ".join(f'"{a}"' if (" " in a or "\\" in a) else a for a in cmd)
+    entry = {"mcpServers": {"topography": {"command": cmd[0], "args": cmd[1:]}}}
+    try:
+        import mcp  # noqa: F401
+        sdk = ""
+    except ImportError:
+        sdk = ("\n# The MCP SDK is missing in this environment; install it first:\n"
+               "#   uv tool install --force \"agent-topography[mcp] @ git+https://github.com/Helyosfer/agent-topography\"")
+    print(f"""# Register the channel as MCP tools (absolute paths, so PATH does not matter).{sdk}
+# Claude Code:
+claude mcp add topography -- {quoted}
+# Codex CLI:
+codex mcp add topography -- {quoted}
+# Gemini CLI (.gemini/settings.json), Cursor (.cursor/mcp.json), any other client: merge this in
+{json.dumps(entry, indent=2)}""")
+
+
 def main() -> int:
     global CONFIG
     sys.stderr.reconfigure(encoding="utf-8")  # the SDK logs tool errors there; keep "·" and "→" readable
     ap = argparse.ArgumentParser(prog="topo mcp", description="Serve the channel as MCP tools over stdio.")
     ap.add_argument("--config", type=pathlib.Path, default=ch.DEFAULT_CONFIG, help="topography.toml")
+    ap.add_argument("--print-config", action="store_true",
+                    help="print the commands that register this server in Claude Code, Codex and other clients")
     args = ap.parse_args()
     CONFIG = args.config.expanduser().resolve()
     try:
@@ -532,6 +562,9 @@ def main() -> int:
     except ch.ConfigError as e:
         print(f"topo mcp: {e}", file=sys.stderr)
         return 3
+    if args.print_config:
+        print_config(CONFIG)
+        return 0
     try:
         server = build()
     except ImportError:

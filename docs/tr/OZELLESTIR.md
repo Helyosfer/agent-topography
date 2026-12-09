@@ -368,7 +368,7 @@ claude mcp add topography -- topo mcp --config /yol/topography.toml     # Claude
 codex mcp add topography -- topo mcp --config /yol/topography.toml      # Codex CLI
 ```
 
-Cursor, Gemini CLI ve diğer istemciler bilinen JSON girdisini alır:
+`topo mcp --print-config` bu satırları ve aşağıdaki JSON'u tam yollarla yazar; `topo` PATH'e girmeden de çalışırlar. Cursor, Gemini CLI ve diğer istemciler bilinen JSON girdisini alır:
 
 ```json
 { "mcpServers": { "topography": { "command": "topo", "args": ["mcp", "--config", "/yol/topography.toml"] } } }

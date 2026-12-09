@@ -26,7 +26,15 @@ flowchart LR
 
 ## Quick start
 
-Python 3.11+, no other dependencies. Windows, macOS and Linux.
+**Fastest: let your AI agent do it.** In your project folder, paste this into Claude Code, Codex or any coding agent:
+
+```text
+Set up agent-topography in this project: follow https://raw.githubusercontent.com/Helyosfer/agent-topography/main/INSTALL.md
+```
+
+It installs `topo`, works out what it can from the project (test command, language, itself as coordinator), asks you once which other agents you use, writes the config and the channel, installs the guard hook and connects the channel to itself as MCP tools. [`INSTALL.md`](INSTALL.md) is exactly what it follows.
+
+**By hand:** Python 3.11+, no other dependencies. Windows, macOS and Linux.
 
 **Install once** (either works; both put a `topo` command on your PATH):
 
