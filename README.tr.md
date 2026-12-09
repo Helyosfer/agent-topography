@@ -10,9 +10,9 @@ Büyük bir projeyi tek başına tek modelle yürütünce iki duvara çarpılıy
 
 Bir Unreal Engine 5 / C++ oyunundaki aylarca süren gerçek oturumlardan doğdu, sonra başka projelerle (web uygulamaları, botlar, bir video hattı) sınandı. Buradaki her kural, o kural yokken bir şey ters gittiği için var: bkz. [saha notları](docs/tr/SAHA-NOTLARI.md).
 
-![Gerçek bir oturum: kanal kurulumu, istek açma, izleyicinin Codex'in sonucunu yakalaması ve guard.py'nin git add -A'yı reddetmesi](docs/assets/demo.svg)
+![Gerçek bir oturum: kanal kurulumu, istek açma, izleyicinin Codex'in sonucunu yakalaması, guard.py'nin git add -A'yı reddetmesi, ardından aynı döngünün MCP araç çağrılarıyla yapılması](docs/assets/demo.svg)
 
-<sub>Araçların geçici bir kanalda gerçek çalışması; yalnız ajanın kendi işi canlandırıldı. Yeniden üretmek için: <code>python docs/assets/make-demo.py</code>.</sub>
+<sub>Araçların geçici bir kanalda gerçek çalışması. İlk yarıda yalnız ajanın kendi işi canlandırıldı; MCP yarısı <code>topo mcp</code>'ye yapılan gerçek araç çağrıları ve gerçek yanıtlardan seçilmiş alanlar. Yeniden üretmek için: <code>python docs/assets/make-demo.py</code>.</sub>
 
 ```mermaid
 flowchart LR

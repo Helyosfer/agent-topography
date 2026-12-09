@@ -10,9 +10,9 @@ Running a large project alone with one model hits two walls: **the context gets 
 
 It grew out of months of real sessions on an Unreal Engine 5 / C++ game, then was checked against several other projects (web apps, bots, a video pipeline). Every rule in it exists because something went wrong without it: see the [field notes](docs/FIELD-NOTES.md).
 
-![A real session: setting up a channel, opening a request, the watcher picking up Codex's result, and guard.py refusing git add -A](docs/assets/demo.svg)
+![A real session: setting up a channel, opening a request, the watcher picking up Codex's result, guard.py refusing git add -A, then the same loop as MCP tool calls](docs/assets/demo.svg)
 
-<sub>A real run of the tools against a throwaway channel; only the agent's own work is simulated. Regenerate it with <code>python docs/assets/make-demo.py</code>.</sub>
+<sub>A real run of the tools against a throwaway channel. In the first half only the agent's own work is simulated; the MCP half is real tool calls to <code>topo mcp</code> with fields of the real responses. Regenerate it with <code>python docs/assets/make-demo.py</code>.</sub>
 
 ```mermaid
 flowchart LR

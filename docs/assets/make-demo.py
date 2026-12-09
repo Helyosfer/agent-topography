@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Regenerates docs/assets/demo.svg: a terminal recording of a real channel session.
 
-Every command shown is actually run (with --config pointing at the demo config) against a throwaway channel in a temporary folder; only the
-agent's own work (moving the request, writing the result) is simulated, as the comment in the
-recording says. Temporary paths are shortened to ~/demo.
+Every command shown is actually run (with --config pointing at the demo config) against a throwaway
+channel in a temporary folder; only the agent's own work in the first half (moving the request,
+writing the result) is simulated, as the comment in the recording says. The second half makes real
+MCP tool calls to tools/mcp_server.py over stdio and shows fields of the real responses.
+Temporary paths are shortened to ~/demo.
 
-  python docs/assets/make-demo.py
+  python docs/assets/make-demo.py        (needs the MCP SDK: pip install mcp)
 """
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import pathlib
@@ -131,18 +134,75 @@ def session() -> list[tuple[str, str]]:
         show("git add -A && git commit -m wip      # an agent forgets the rule …",
              ["tools/guard.py", "claude-hook", *c], stdin=hook,
              keep=lambda ls: [re.sub(r"^guard \(topography\.toml\): ", "✋ guard: ", l) for l in ls])
+        lines.extend(asyncio.run(mcp_part(cfg, tmp)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    return lines
+
+
+async def mcp_part(cfg: pathlib.Path, tmp: str) -> list[tuple[str, str]]:
+    """The same loop through `topo mcp`: real tool calls over stdio, real responses (selected fields)."""
+    from mcp import Client, StdioServerParameters
+
+    lines: list[tuple[str, str]] = [
+        ("sep", ""),
+        ("note", "# the same loop as MCP tools, for any agent with an MCP client:"),
+        ("cmd", "claude mcp add topography -- topo mcp --config topography.toml"),
+    ]
+    params = StdioServerParameters(command=PY, args=[str(ROOT / "tools" / "mcp_server.py"), "--config", str(cfg)],
+                                   cwd=str(ROOT))
+
+    def data(r) -> dict:
+        if getattr(r, "is_error", None) or getattr(r, "isError", None):
+            raise RuntimeError(r.content[0].text)
+        sc = getattr(r, "structured_content", None) or getattr(r, "structuredContent", None)
+        return sc if sc is not None else json.loads(r.content[0].text)
+
+    def call_line(who: str, text: str) -> None:
+        lines.append(("mcp", f"{who:<7}▸ {text}"))
+
+    def ret(d: dict) -> None:
+        lines.append(("ret", "         → " + clean(json.dumps(d, ensure_ascii=False), tmp)))
+
+    async with Client(params) as cl:
+        call = lambda tool, **a: cl.call_tool(tool, a)
+        call_line("Claude", 'channel_request(lane="codex", name="add-health", title="Add a /health endpoint",')
+        lines.append(("mcp", '                         goal="…", acceptance=["GET /health → 200 {status: ok}", "npm test passes"])'))
+        r = data(await call("channel_request", lane="codex", name="add-health", title="Add a /health endpoint",
+                            goal="A health check for the load balancer",
+                            acceptance=["GET /health → 200 {status: ok}", "npm test passes"]))
+        rid = r["id"]
+        ret({"id": rid, "lane": r["lane"]})
+        call_line("Codex", 'channel_take(lane="codex")')
+        t = data(await call("channel_take", lane="codex"))
+        ret({"status": t["status"], "id": t["id"]})
+        cursor = time.time()
+        call_line("Codex", f'channel_submit_result(lane="codex", id="{rid}", status="DONE", report="…")')
+        s = data(await call("channel_submit_result", lane="codex", id=rid, status="DONE",
+                            report="## Done\n- GET /health added\n## Self-check\n- ✔ curl /health → 200\n- ✔ npm test → 49 passed",
+                            summary="/health added, 49 tests pass"))
+        res = pathlib.Path(s["result"])
+        ret({"result": f"{res.parent.parent.name}/{res.parent.name}/{res.name}", "archived": s["archived"]})
+        call_line("Claude", "channel_wait(cursor=…)                   # returns when a result lands")
+        w = data(await call("channel_wait", cursor=cursor, timeout_minutes=1))
+        ret({"event": w["event"], "results": [{"id": x["id"], "status": x["status"]} for x in w.get("results", [])]})
+        call_line("Claude", f'channel_review(id="{rid}", verdict="ACCEPT", note="ran curl /health myself")')
+        v = data(await call("channel_review", id=rid, verdict="ACCEPT", note="ran curl /health myself"))
+        ret({"logged": v["logged"]})
     return lines
 
 
 def svg(lines: list[tuple[str, str]]) -> str:
     font, lh, pad, top = 13, 19, 18, 44
     width = 1000
-    colors = {"cmd": "#e6edf3", "note": "#7d8590", "out": "#a5b1bd"}
+    colors = {"cmd": "#e6edf3", "note": "#7d8590", "out": "#a5b1bd", "mcp": "#d2a8ff", "ret": "#a5b1bd"}
     rows = []
     y = top + pad
     for kind, text in lines:
+        if kind == "sep":
+            y += 4
+            rows.append(f'<line x1="{pad}" x2="{width - pad}" y1="{y - lh + 6}" y2="{y - lh + 6}" stroke="#30363d"/>')
+            continue
         if kind == "cmd":
             y += 6
             rows.append(f'<text x="{pad}" y="{y}"><tspan fill="#3fb950">$ </tspan>'
@@ -151,12 +211,14 @@ def svg(lines: list[tuple[str, str]]) -> str:
             fill = colors[kind]
             if kind == "out" and ("✋" in text or text.startswith(("RESULT", "BUSY"))):
                 fill = "#f0883e" if "✋" in text else "#58a6ff"
+            if kind == "ret" and ("DONE" in text or "ACCEPT" in text):
+                fill = "#3fb950"
             if kind == "out" and "✔" in text:
                 fill = "#3fb950"
             rows.append(f'<text x="{pad}" y="{y}" fill="{fill}">{html.escape(text)}</text>')
         y += lh
     height = y + pad
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="A terminal session: setting up a channel, opening a request, the watcher picking up the agent's result, and guard.py refusing git add -A">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="A terminal session: setting up a channel, opening a request, the watcher picking up the agent's result, guard.py refusing git add -A, then the same loop as MCP tool calls">
 <style>text {{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: {font}px; white-space: pre; }}</style>
 <rect width="{width}" height="{height}" rx="10" fill="#0d1117"/>
 <rect width="{width}" height="32" rx="10" fill="#161b22"/>
@@ -169,5 +231,9 @@ def svg(lines: list[tuple[str, str]]) -> str:
 
 
 if __name__ == "__main__":
+    try:
+        import mcp  # noqa: F401
+    except ImportError:
+        sys.exit("make-demo.py needs the MCP SDK for the MCP half: pip install mcp")
     OUT.write_text(svg(session()), encoding="utf-8")
     print(f"wrote {OUT}")
