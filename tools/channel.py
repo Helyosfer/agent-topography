@@ -60,8 +60,15 @@ def tool_command(tool: str) -> str:
     """How generated documents tell agents to run a tool: `topo …` when installed, else the script path."""
     if PACKAGED:
         import shutil
-        if shutil.which("topo"):
-            return "topo" if tool == "channel" else f"topo {tool}"
+        sub = "" if tool == "channel" else f" {tool}"
+        found = shutil.which("topo")
+        own_bin = pathlib.Path(sys.executable).resolve().parent
+        # pipx / `uv tool install` put a `topo` shim in a folder of its own (~/.local/bin): that stays.
+        # The interpreter's own bin folder is on PATH only inside a venv or a uvx run: it does not.
+        if found and pathlib.Path(found).resolve().parent != own_bin:
+            return f"topo{sub}"
+        if "archive-v" in pathlib.Path(sys.prefix).as_posix():   # a throwaway uvx environment
+            return f"uvx --from git+https://github.com/Helyosfer/agent-topography topo{sub}"
         exe = pathlib.Path(sys.executable).as_posix()
         return f"{exe} -m agent_topography" + ("" if tool == "channel" else f" {tool}")
     script = {"channel": "channel.py", "guard": "guard.py", "worker": "api-worker.py"}[tool]

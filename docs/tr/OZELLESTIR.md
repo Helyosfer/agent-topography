@@ -21,7 +21,7 @@ Bu, PATH'e `topo` komutunu ekler. Bu rehberdeki her komutun iki yazılışı var
 | `topo guard install` … | `python tools/guard.py install` … |
 | `topo worker --config …` | `python tools/api-worker.py --config …` |
 
-`topo` varsayılan olarak `./topography.toml`'u okur; proje klasöründen çalıştır (ya da `--config` ver). Ürettiği talimatlar da ajanlara `topo …` çalıştırmalarını söyler; `topo` PATH'te değilse (ör. `uvx` ile) tam `python -m agent_topography` komutunu yazar. Güncellemek için `pipx upgrade agent-topography` (ya da `uv tool upgrade agent-topography`), ardından `topo setup --refresh`.
+`topo` varsayılan olarak `./topography.toml`'u okur; proje klasöründen çalıştır (ya da `--config` ver). Ürettiği talimatlar da ajanlara `topo …` çalıştırmalarını söyler; `topo` PATH'te değilse (ör. `uvx` ile) tam `python -m agent_topography` komutunu yazar (`uvx` altında `uvx --from …` komutunu). `uvx` denemek içindir: `topo guard install`'ın yazdığı git kancaları onu çalıştıran yorumlayıcıyı gösterir; günlük kullanımdan önce aracı kur. Güncellemek için `pipx upgrade agent-topography` (ya da `uv tool upgrade agent-topography`), ardından `topo setup --refresh`.
 
 **`topo init`** bulunduğun klasöre örneklerden birinden yeni bir `topography.toml` yazar; dili, düzeni (`starter`, `two-agents`, `five-agents`), proje adını, depo ve kanal klasörlerini ve test komutunu sorar. `--yes` hiçbir şey sormaz, bayrakları kullanır (`--language`, `--layout`, `--name`, `--repo`, `--channel`, `--test-command`). Var olan dosyanın üzerine asla yazmaz.
 

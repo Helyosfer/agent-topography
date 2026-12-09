@@ -45,7 +45,7 @@ topo doctor                # bilinen kurulum hatalarını yakalar
 topo guard install         # her ajanın commit'inde makinenin tuttuğu kurallar
 ```
 
-Hiçbir şey kurmadan denemek için: `uvx --from git+https://github.com/Helyosfer/agent-topography topo init`. Klonlamayı mı seviyorsun? Repoyu `git clone` ile al, aynı komutları `python tools/channel.py …` ve `python tools/guard.py …` olarak çalıştır.
+Hiçbir şey kurmadan denemek için: `uvx --from git+https://github.com/Helyosfer/agent-topography topo init` (günlük kullanımda kur: kancalar ve üretilen talimatlar kurulu kopyayı gösterir). Klonlamayı mı seviyorsun? Repoyu `git clone` ile al, aynı komutları `python tools/channel.py …` ve `python tools/guard.py …` olarak çalıştır.
 
 `setup` kanal klasörünü kurar ve her ajan için **şerit türüne göre** kuralları eklenmiş sürekli talimatı ve bir kez yapıştırılacak başlatma metnini (`BASLAT.md`) üretir. Koordinatörün başlatma metnini baş ajanına, her şeridinkini kendi ajanına yapıştır; döngü kendi kendine döner.
 

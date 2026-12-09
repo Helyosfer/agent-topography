@@ -45,7 +45,7 @@ topo doctor                # catches the usual setup mistakes
 topo guard install         # machine-enforced rules for every agent's commits
 ```
 
-Try it without installing anything: `uvx --from git+https://github.com/Helyosfer/agent-topography topo init`. Prefer a clone? `git clone` the repo and run the same commands as `python tools/channel.py …` and `python tools/guard.py …`.
+Try it without installing anything: `uvx --from git+https://github.com/Helyosfer/agent-topography topo init` (for daily use install it: the hooks and generated instructions point at the installed copy). Prefer a clone? `git clone` the repo and run the same commands as `python tools/channel.py …` and `python tools/guard.py …`.
 
 `setup` creates the channel folder and, for every agent, standing instructions with rules **by lane type** plus a one-time kickoff text (`START.md`). Paste the coordinator's kickoff into your lead agent and each lane's into its agent. The loop then runs on its own.
 

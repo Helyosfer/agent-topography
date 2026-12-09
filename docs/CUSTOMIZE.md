@@ -23,7 +23,7 @@ This puts `topo` on your PATH. Every command in this guide has two spellings:
 | `topo guard install` … | `python tools/guard.py install` … |
 | `topo worker --config …` | `python tools/api-worker.py --config …` |
 
-`topo` reads `./topography.toml` by default, so run it from your project folder (or pass `--config`). The instructions it generates tell agents to run `topo …` too; if `topo` is not on the PATH (for example under `uvx`), they get the full `python -m agent_topography` command instead. Update with `pipx upgrade agent-topography` (or `uv tool upgrade agent-topography`), then `topo setup --refresh`.
+`topo` reads `./topography.toml` by default, so run it from your project folder (or pass `--config`). The instructions it generates tell agents to run `topo …` too; if `topo` is not on the PATH (for example under `uvx`), they get the full `python -m agent_topography` command instead (under `uvx`, the `uvx --from …` command). `uvx` is for trying it out: the git hooks `topo guard install` writes point at the interpreter that ran it, so install the tool before you use it day to day. Update with `pipx upgrade agent-topography` (or `uv tool upgrade agent-topography`), then `topo setup --refresh`.
 
 **`topo init`** writes a new `topography.toml` in the current folder from one of the examples and asks for the language, the layout (`starter`, `two-agents`, `five-agents`), the project name, the repository and channel folders and the test command. `--yes` asks nothing and uses the flags (`--language`, `--layout`, `--name`, `--repo`, `--channel`, `--test-command`). It never overwrites an existing file.
 
