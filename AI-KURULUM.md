@@ -20,7 +20,7 @@
 |---|---|---|---|
 | Git | Her repo | `git --version` | `winget install Git.Git` |
 | GitHub CLI | Repo, CI | `gh --version` | `winget install GitHub.cli`, sonra `gh auth login` (kullanıcı) |
-| Python 3.12 | Betik işçi, yardımcı betikler | `py -3.12 --version` | `winget install Python.Python.3.12` |
+| Python 3.12 (en az 3.11) | `kanal.py`, betik işçi | `py -3.12 --version` | `winget install Python.Python.3.12` |
 | Node.js LTS | MCP sunucuları (`npx`), Codex CLI | `node --version` | `winget install OpenJS.NodeJS.LTS` |
 | uv | Python araçları (graphify) | `uv --version` | `winget install astral-sh.uv` |
 
@@ -59,13 +59,14 @@
 
 ### 6. KANAL
 
-Kullanıcıya kanalın nerede duracağını sor (proje deposunun **dışında** bir klasör önerilir), sonra:
+[`OZELLESTIR.md`](OZELLESTIR.md)'yi oku. Kullanıcıyla birlikte [`topografi.toml`](topografi.toml)'u doldur: proje ve kanal klasörü (kanal deponun **dışında** olsun), elindeki ajanlar ve türleri, test komutu, projeye özel kırmızı çizgiler. Bilmediğin alanı tahminle doldurma, sor. Sonra:
 
-```powershell
-.\araclar\kanal-kur.ps1 -Hedef '<klasör>' -Serit codex, hidrojen, luna, haiku
+```
+python araclar/kanal.py kur --kuru
+python araclar/kanal.py kur
 ```
 
-Rol tablosunu ve şerit talimatlarındaki yer tutucuları kullanıcıyla birlikte doldur. API betik işçisi kullanılacaksa anahtarı **kullanıcı** `araclar\anahtar-gir.ps1` ile girer; sen anahtarı görmezsin.
+Kurulumun sonunda yazılan `BASLAT.md` yollarını kullanıcıya ver; her ajana o metni kullanıcı yapıştırır. API betik işçisi kullanılacaksa anahtarı **kullanıcı** girer (Windows: `araclar\anahtar-gir.ps1`, Mac/Linux: kabuk profili); sen anahtarı görmezsin.
 
 ### 7. Son kontrol
 

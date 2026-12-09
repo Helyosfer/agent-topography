@@ -1,0 +1,103 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Ajan topografisi · ayar dosyası
+#
+#  Kendi düzenini kurmak için yalnız bu dosyayı düzenle, sonra:
+#      python araclar/kanal.py kur
+#
+#  Bu dosya bir BAŞLANGIÇ örneği: 1 koordinatör + 3 şerit.
+#  Daha küçüğü:  ornekler/iki-ajan.toml     Daha büyüğü:  ornekler/bes-ajan.toml
+#  Her alanın açıklaması: OZELLESTIR.md
+# ─────────────────────────────────────────────────────────────────────────────
+
+[proje]
+ad       = "Projem"
+aciklama = "Kısa bir cümleyle ne yaptığın (ajanlar her oturumda bunu okur)"
+depo     = "~/projem"          # ana kod deposu (ajanların çalıştığı klasör)
+kanal    = "~/projem-kanal"    # KANAL klasörü; deponun DIŞINDA olması önerilir
+
+# ── Koordinatör: işi böler, istek yazar, her sonucu denetler ─────────────────
+[koordinator]
+ad    = "Claude"
+arac  = "Claude Code"
+model = "Claude Opus 5.5"
+kota  = "Claude Max"
+# Ağır işi ve mekanik işi hangi alt ajanlara verdiği (yoksa boş bırak)
+alt_ajanlar = "tasarım isteyen iş: Opus · mekanik iş: Sonnet"
+# Kendi git worktree'si (yazma yetkili bir şeritle aynı depoda çakışmamak için). Yoksa "".
+worktree = "~/projem-koordinator"
+
+# ── Bütün şeritler için ortak kurallar ───────────────────────────────────────
+[kurallar]
+kota_esigi    = 90     # % — bu kullanımda yeni istek alınmaz
+kuyruk_siniri = 2      # şerit başına en çok bekleyen istek
+nabiz_dk      = 30     # bu kadar dakika nabız yoksa (ve iş bekliyorsa) "ajan durdu"
+baglam_esigi  = 35     # % — koordinatör bu bağlamda yeni işe başlamaz
+baglam_siniri = 40     # % — kesin sınır: alt ajana ya da taze oturuma geç
+yer_tutucu_eposta = "ajan@example.org"   # e-posta isteyen API'ler için; kişisel adres ASLA
+
+# Testleri koşturan komut (uygulayıcı şeritler her işte koşar). Yoksa "".
+test_komutu = "<test komutun>"
+
+# Projeye özel kırmızı çizgiler (genel güvenlik kuralları zaten her talimatta var)
+kirmizi_cizgiler = [
+  "Korunan çekirdek dosyaları yalnız koordinatör değiştirir: <dosya ya da klasör>",
+  "Ücretli ya da lisansı belirsiz varlık kullanılmaz",
+]
+
+# Hiçbir ajanın değiştirmeyeceği dosyalar (iş başında ve sonunda SHA256 karşılaştırılır)
+dokunulmaz_dosyalar = []
+
+# Aynı anda yalnız bir ajanın kullanabileceği ağır bir kaynak var mı?
+# (oyun motoru, GPU, yerel veritabanı, emülatör …) Yoksa etkin = false.
+[kurallar.kilit]
+etkin  = false
+kaynak = "Unreal Editor"
+surec_deseni = "^Unreal(Editor|BuildTool)"   # süreç adını yakalayan düzenli ifade
+
+# ── Şeritler ─────────────────────────────────────────────────────────────────
+# tur: uygulayici  → depoda yazar, test koşar, commit eder
+#      salt-okuma  → depoya dokunmaz; taslak ve rapor üretir
+#      arastirma   → tarayıcıda çalışır: kaynak, lisans, fiyat, ücretsiz varlık
+#      betik       → API ile çalışan betik işçi (araclar/haiku-isci.py); yalnız metin
+
+[[ajan]]
+ad    = "Codex"
+serit = "codex"
+tur   = "uygulayici"
+arac  = "Codex CLI"
+model = "GPT-6.2 Sol"
+kota  = "ChatGPT Plus"
+isler = [
+  "Kabul ölçütü net, dar kapsamlı kod ve veri düzeltmeleri",
+  "Test koşuları ve sonuç raporu",
+]
+bekleme_dk  = 5
+ek_kurallar = []
+
+[[ajan]]
+ad    = "Arastirmaci"
+serit = "arastirma"
+tur   = "arastirma"
+arac  = "Antigravity"
+model = "Gemini"
+kota  = "Google AI Pro"
+isler = [
+  "Akademik kaynak ve belge araştırması (künye, DOI, sayfa, kısa alıntı)",
+  "Lisans ve fiyat araştırması",
+]
+bekleme_dk  = 3
+ek_kurallar = []
+
+[[ajan]]
+ad    = "Haiku"
+serit = "haiku"
+tur   = "betik"
+arac  = "araclar/haiku-isci.py"
+model = "claude-haiku-5-5"
+kota  = "Claude API kredisi"
+isler = [
+  "Rapor ve günlük özeti",
+  "Veri dosyası tutarlılık kontrolü",
+  "Uygulayıcı raporunun ön denetimi",
+]
+butce_tavani_usd = 20   # bu harcamaya gelince yeni istek almaz

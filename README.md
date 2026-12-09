@@ -2,7 +2,7 @@
 
 **Tek kişilik bir stüdyoda beş yapay zekâ ajanını tek bir dosya kanalıyla çalıştırmak: roller, yönlendirme, denetim döngüsü ve kota mühendisliği.**
 
-[English](README.en.md) · [Topografi (v2)](TOPOGRAFI.md) · [KANAL protokolü](KANAL-PROTOKOLU.md) · [Şablon](sablon/KANAL) · [Araçlar](araclar)
+[English](README.en.md) · **[Kendi düzenini kur](OZELLESTIR.md)** · [Topografi (v2)](TOPOGRAFI.md) · [KANAL protokolü](KANAL-PROTOKOLU.md) · [Araçlar](araclar)
 
 ---
 
@@ -48,52 +48,66 @@ flowchart LR
 
 Her kuralın arkasındaki olay [TOPOGRAFI.md §11](TOPOGRAFI.md#11-sahadan-sayılar-ve-dersler)'de.
 
+## Kendi düzenini kur
+
+Bir dosyayı düzenle, bir komut çalıştır. Python 3.11+ yeter, ek paket yok; Windows, macOS ve Linux'ta çalışır.
+
+```bash
+git clone https://github.com/Helyosfer/ajan-topografisi
+cd ajan-topografisi
+# topografi.toml'u düzenle: proje, ajanların, kotaların, kuralların
+python araclar/kanal.py kur
+```
+
+`kur` komutu ayar dosyandan şunları üretir:
+
+- kanal klasörü ve her ajan için bir şerit
+- rol tablolu bir README
+- her ajanın **türüne göre** kural eklenmiş `TALIMAT.md`'si (uygulayıcı, salt okuma, araştırma ya da betik)
+- her ajana bir kez yapıştıracağın `BASLAT.md` metni
+
+Adım adım rehber, bütün ayar alanları ve sık senaryolar: **[OZELLESTIR.md](OZELLESTIR.md)**.
+
+| Hazır ayar | Ne |
+|---|---|
+| [`topografi.toml`](topografi.toml) | Başlangıç: koordinatör + uygulayıcı + araştırmacı + betik işçi |
+| [`ornekler/iki-ajan.toml`](ornekler/iki-ajan.toml) | En küçüğü: Claude + Codex, bir web projesi |
+| [`ornekler/bes-ajan.toml`](ornekler/bes-ajan.toml) | Bu deponun anlattığı düzen: beş ajan, Unreal kilidi |
+
+Günlük kullanım:
+
+```bash
+python araclar/kanal.py durum                                         # kuyruklar, nabızlar, kilit
+python araclar/kanal.py istek --serit codex --ad form --baslik "…"    # doğru kimlikle yeni istek
+python araclar/kanal.py bekle                                         # koordinatörün izleyicisi
+```
+
+Kurulumu bir yapay zekâ ajanına da yaptırabilirsin:
+
+```
+Bu depoyu klonla ve AI-KURULUM.md dosyasını baştan sona oku. Orada yazanı sırayla uygula:
+önce var olanı tespit et, eksik olanı kur, mevcut ayarların üzerine yazma. topografi.toml'u
+benimle birlikte doldur. Giriş, şifre ve ödeme gerektiren yerde dur ve bana söyle. Sonda ne
+kurulduğunu, ne atlandığını ve neyin bende kaldığını raporla.
+```
+
 ## Depoda ne var?
 
 | Yol | Ne |
 |---|---|
-| [`TOPOGRAFI.md`](TOPOGRAFI.md) | Topografinin tamamı: kadro, yönlendirme, denetim, eşzamanlılık, kota, kırmızı çizgiler, dersler, v1 → v2 |
+| [`OZELLESTIR.md`](OZELLESTIR.md) | **Kendi düzenini kurma rehberi:** ayar alanları, şerit türleri, senaryolar |
+| [`topografi.toml`](topografi.toml) | Düzenleyeceğin tek dosya |
+| [`TOPOGRAFI.md`](TOPOGRAFI.md) | Örnek düzenin tamamı: kadro, yönlendirme, denetim, eşzamanlılık, kota, kırmızı çizgiler, dersler, v1 → v2 |
 | [`KANAL-PROTOKOLU.md`](KANAL-PROTOKOLU.md) | Dosya kanalının şartnamesi: klasör yapısı, kimlik, istek/sonuç biçimi, nabız, kilit |
-| [`sablon/KANAL/`](sablon/KANAL) | Kopyalanabilir iskelet: README, günlük, şerit talimatı, koordinatör devir kaydı |
-| [`araclar/`](araclar) | `kanal-kur.ps1` (iskeleti kurar), `kanal-bekle.ps1` (izleyici), `haiku-isci.py` (API betik işçisi), `anahtar-gir.ps1` |
-| [`ornekler/`](ornekler) | Başlatma metinleri ve gerçek bir DÜZELT döngüsü |
+| [`araclar/`](araclar) | `kanal.py` (kur, durum, istek, bekle, kilit), `haiku-isci.py` (API betik işçisi), Windows için `anahtar-gir.ps1` ve `isci-baslat.ps1` |
+| [`sablon/`](sablon) | Üretilen dosyaların şablonları; kural metinlerini buradan değiştirebilirsin |
+| [`ornekler/`](ornekler) | Hazır ayarlar ve gerçek bir DÜZELT döngüsü |
 | [`AI-KURULUM.md`](AI-KURULUM.md) + [`manifest/`](manifest) | Yeni bir makineyi bu düzene hazırlamak için **bir yapay zekâ ajanına** yazılmış kurulum talimatı |
-
-## Kendi projende denemek
-
-**1. Kanalı kur** (Windows PowerShell):
-
-```powershell
-git clone https://github.com/Helyosfer/ajan-topografisi
-.\ajan-topografisi\araclar\kanal-kur.ps1 -Hedef 'D:\projem-kanal' -Serit codex, arastirma, okuyucu
-```
-
-**2. Yer tutucuları doldur:** `D:\projem-kanal\README.md`'deki rol tablosu ve her şeridin `TALIMAT.md`'si.
-
-**3. Ajanları başlat:** her ajana [`ornekler/baslatma-metni.md`](ornekler/baslatma-metni.md)'deki metni bir kez ver.
-
-**4. (İsteğe bağlı) API betik işçisi:**
-
-```powershell
-pip install anthropic
-.\ajan-topografisi\araclar\anahtar-gir.ps1
-.\ajan-topografisi\araclar\isci-baslat.ps1 -Kanal 'D:\projem-kanal'
-```
-
-Ya da bir yapay zekâ ajanına şunu söyle:
-
-```
-Bu depoyu klonla ve AI-KURULUM.md dosyasını baştan sona oku. Orada yazanı sırayla uygula:
-önce var olanı tespit et, eksik olanı kur, mevcut ayarların üzerine yazma. Giriş, şifre ve
-ödeme gerektiren yerde dur ve bana söyle. Sonda ne kurulduğunu, ne atlandığını ve neyin bende
-kaldığını raporla.
-```
 
 ## Uyarlarken
 
 - Model ve abonelik adları **örnektir**; düzen, hangi araçla çalıştığınıza bağlı değil. Önemli olan her kota havuzuna kendi işini vermek.
-- Betikler Windows / PowerShell 5.1 için yazıldı; protokolün kendisi işletim sisteminden bağımsız.
-- Bu depoda **gizli bilgi yoktur**: token, anahtar, parola, sunucu adresi ve kişisel veri bilerek dışarıda bırakıldı. Kendi kanalını kurarken de anahtarları dosyaya değil, ortam değişkenine koy.
+- Bu depoda **gizli bilgi yoktur**: token, anahtar, parola, sunucu adresi ve kişisel veri bilerek dışarıda bırakıldı. Kendi ayarını herkese açık bir fork'ta tutacaksan sen de anahtarları dosyaya değil, ortam değişkenine koy.
 
 ## Lisans
 

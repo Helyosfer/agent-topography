@@ -3,3 +3,4 @@ __pycache__/
 graphify-out/
 butce.json
 .env
+*.local.toml

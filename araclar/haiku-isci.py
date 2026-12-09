@@ -4,8 +4,11 @@ Sohbet ajanı değildir. Yalnız okur ve yazı üretir: depoya, git'e, tarayıc�
 İstek dosyasındaki "- Ek: <yol>" satırlarıyla verilen dosyaları (yalnız izinli köklerden) isteğe ekler.
 Harcama <serit>/butce.json'da tutulur; tavana ulaşınca yeni istek almaz ve nabza "limit butce" yazar.
 
-Ayarlar (ortam değişkeni ya da komut satırı):
-  --kanal       / KANAL_DIR            KANAL klasörü (zorunlu)
+En kolayı: ayarı topografi.toml'dan al (kanal, model, bütçe, izinli kökler oradan gelir):
+  python haiku-isci.py --ayar topografi.toml [--serit haiku]
+
+Ya da ayarları tek tek ver (ortam değişkeni ya da komut satırı; komut satırı ayar dosyasını ezer):
+  --kanal       / KANAL_DIR            KANAL klasörü
   --serit       / ISCI_SERIT           şerit adı (varsayılan: haiku)
   --izinli      / ISCI_IZINLI_KOKLER   eklerin okunabileceği kökler, os.pathsep ile ayrılmış (varsayılan: KANAL'ın üst klasörü)
   --model       / ISCI_MODEL           varsayılan: claude-haiku-5-5
@@ -17,9 +20,9 @@ API anahtarı: KANAL_ISCI_KEY ortam değişkeni.
   API anahtarından ücretlenebilir. Anahtarı araclar/anahtar-gir.ps1 ile gizli girişle kaydet.
 
 Kullanım:
-  python haiku-isci.py --kanal D:/projem-kanal           # sürekli döngü (60 sn arayla)
-  python haiku-isci.py --kanal D:/projem-kanal --bir     # kuyruktaki tek isteği işle, çık
-  python haiku-isci.py --kanal D:/projem-kanal --kuru    # API'ye gitmeden ne gönderileceğini göster
+  python haiku-isci.py --ayar topografi.toml             # sürekli döngü (60 sn arayla)
+  python haiku-isci.py --ayar topografi.toml --bir       # kuyruktaki tek isteği işle, çık
+  python haiku-isci.py --ayar topografi.toml --kuru      # API'ye gitmeden ne gönderileceğini göster
 
 Gereksinim: pip install anthropic
 """
@@ -237,20 +240,57 @@ def isle(ay: Ayar, istek: pathlib.Path, kuru: bool) -> bool:
     return True
 
 
+def ayar_dosyasindan(dosya: str, serit: str | None) -> dict:
+    """topografi.toml'dan betik şeridinin ayarlarını çıkarır."""
+    import tomllib
+    with open(dosya, "rb") as f:
+        t = tomllib.load(f)
+    def genislet(s: str) -> str:
+        s = os.path.expandvars(os.path.expanduser(s))
+        if os.name == "nt" and len(s) > 2 and s[0] == "/" and s[2] == "/" and s[1].isalpha():
+            s = s[1].upper() + ":" + s[2:]  # Git Bash biçimi: /c/Users/... → C:/Users/...
+        return str(pathlib.Path(s).resolve())
+    betikler = [j for j in t.get("ajan", []) if j.get("tur") == "betik"]
+    j = next((x for x in betikler if x.get("serit") == serit), None) if serit else (betikler[0] if betikler else None)
+    if j is None:
+        aranan = f"şerit {serit}" if serit else 'tur = "betik" olan bir ajan'
+        sys.exit(f"{dosya}: {aranan} bulunamadı")
+    proje = t.get("proje", {})
+    kokler = [genislet(proje[k]) for k in ("depo", "kanal") if proje.get(k)]
+    if t.get("koordinator", {}).get("worktree"):
+        kokler.append(genislet(t["koordinator"]["worktree"]))
+    return {"kanal": genislet(proje["kanal"]), "serit": j["serit"], "model": j.get("model"),
+            "tavan": float(j["butce_tavani_usd"]) if "butce_tavani_usd" in j else None,
+            "proje": proje.get("ad"), "izinli": os.pathsep.join(kokler)}
+
+
 def main() -> None:
-    sys.stdout.reconfigure(encoding="utf-8")
+    for akis in (sys.stdout, sys.stderr):
+        akis.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="KANAL betik işçisi (Claude API)")
-    p.add_argument("--kanal", default=os.environ.get("KANAL_DIR"))
-    p.add_argument("--serit", default=os.environ.get("ISCI_SERIT", "haiku"))
-    p.add_argument("--izinli", default=os.environ.get("ISCI_IZINLI_KOKLER"))
-    p.add_argument("--model", default=os.environ.get("ISCI_MODEL", "claude-haiku-5-5"))
-    p.add_argument("--tavan", type=float, default=float(os.environ.get("ISCI_TAVAN_USD", "90")))
-    p.add_argument("--proje", default=os.environ.get("ISCI_PROJE", "bu"))
+    p.add_argument("--ayar", help="topografi.toml (kanal, model, bütçe ve izinli kökler buradan)")
+    p.add_argument("--kanal")
+    p.add_argument("--serit")
+    p.add_argument("--izinli")
+    p.add_argument("--model")
+    p.add_argument("--tavan", type=float)
+    p.add_argument("--proje")
     p.add_argument("--bir", action="store_true", help="tek isteği işle ve çık")
     p.add_argument("--kuru", action="store_true", help="API'ye gitmeden ne gönderileceğini göster")
     a = p.parse_args()
+
+    # Öncelik: komut satırı > ayar dosyası > ortam değişkeni > varsayılan
+    dosya = ayar_dosyasindan(a.ayar, a.serit) if a.ayar else {}
+    ortam = {"kanal": os.environ.get("KANAL_DIR"), "serit": os.environ.get("ISCI_SERIT"),
+             "izinli": os.environ.get("ISCI_IZINLI_KOKLER"), "model": os.environ.get("ISCI_MODEL"),
+             "tavan": float(os.environ["ISCI_TAVAN_USD"]) if os.environ.get("ISCI_TAVAN_USD") else None,
+             "proje": os.environ.get("ISCI_PROJE")}
+    varsayilan = {"serit": "haiku", "model": "claude-haiku-5-5", "tavan": 90.0, "proje": "bu"}
+    for k in ("kanal", "serit", "izinli", "model", "tavan", "proje"):
+        if getattr(a, k) is None:
+            setattr(a, k, next((v for v in (dosya.get(k), ortam.get(k), varsayilan.get(k)) if v is not None), None))
     if not a.kanal:
-        p.error("--kanal ya da KANAL_DIR gerekli")
+        p.error("--ayar, --kanal ya da KANAL_DIR gerekli")
     ay = Ayar(a)
 
     for d in ("istek", "isleniyor", "sonuc", "arsiv"):

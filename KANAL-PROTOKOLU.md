@@ -2,7 +2,7 @@
 
 Farklı şirketlerin yapay zekâ ajanlarını (Claude Code, Codex, Antigravity, API betikleri …) **yalnız dosyalarla** birlikte çalıştırmak için kısa bir şartname. Ajanların birbirinin API'sini bilmesi gerekmez; hepsinin bildiği tek şey bir klasör ve birkaç Markdown biçimi.
 
-Kopyalanabilir iskelet: [`sablon/KANAL/`](sablon/KANAL) · Kurulum betiği: [`araclar/kanal-kur.ps1`](araclar/kanal-kur.ps1)
+Kendi kanalını kurmak için: [`OZELLESTIR.md`](OZELLESTIR.md) · Araç: [`araclar/kanal.py`](araclar/kanal.py) · Kural metinleri: [`sablon/`](sablon)
 
 ---
 
@@ -109,7 +109,7 @@ Durumlar: `istek`, `BİTTİ`, `KISMEN`, `DURDU`, `KABUL`, `DÜZELT → <kimlik>`
 | `2026-12-09 15:23 limit %91 · yenilenme 19:40` | Kota penceresi dolu; arıza değil |
 | `2026-12-09 15:23 durdu · <neden>` | Kendi isteğiyle durdu |
 
-**İzleyici** ([`araclar/kanal-bekle.ps1`](araclar/kanal-bekle.ps1)): bekleyen iş varken bir şeridin nabzı N dakikadır değişmediyse ve nabız `limit` değilse "ajan durdu" der.
+**İzleyici** (`python araclar/kanal.py bekle`): bekleyen iş varken bir şeridin nabzı N dakikadır değişmediyse ve nabız `limit` değilse "ajan durdu" der.
 
 ## 10. Kota (%90 kuralı)
 

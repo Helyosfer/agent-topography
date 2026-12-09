@@ -102,7 +102,7 @@ Sistemin karar mekanizması ve son onay makamı.
 - **Yapar:** işi paketlere böler, şeritlere istek yazar, gelen her sonucu kanıtına bakarak denetler; çekirdek C++ mimarisi, fizik ve model kararları, tasarım isteyen işler, tam test, commit ve push.
 - **Kendi bağlamında az yazar.** Ana oturum "paket verir, sonucu denetler, günlüğe yazar". Ağır işi **Opus alt ajanlarına**, mekanik işi **Sonnet alt ajanlarına** verir.
 - **Kendi çalışma ağacında çalışır** (ayrı bir `git worktree`), Codex ana klasörde. Böylece ikisi aynı dosyayı aynı anda değiştirmez.
-- **İzleyici koşturur:** `araclar/kanal-bekle.ps1` arka planda yeni sonuç dosyasını ya da duran bir ajanı bekler (§7).
+- **İzleyici koşturur:** `kanal.py bekle` arka planda yeni sonuç dosyasını ya da duran bir ajanı bekler (§7).
 
 ### 3.2 Uygulayıcı: Codex (GPT-6.2 Sol)
 
@@ -172,7 +172,7 @@ Dört soru, sırayla:
 
 ## 5. KANAL: dosyayla haberleşme
 
-Ajanlar aynı bilgisayarda olsa da birbirini **yalnız dosyalar üzerinden** görüyor. Tam şartname: [`KANAL-PROTOKOLU.md`](KANAL-PROTOKOLU.md). Kopyalanabilir iskelet: [`sablon/KANAL/`](sablon/KANAL).
+Ajanlar aynı bilgisayarda olsa da birbirini **yalnız dosyalar üzerinden** görüyor. Tam şartname: [`KANAL-PROTOKOLU.md`](KANAL-PROTOKOLU.md). Kendi kanalını kurmak için: [`OZELLESTIR.md`](OZELLESTIR.md).
 
 ```
 KANAL/
@@ -405,7 +405,7 @@ Skill'lerin yan faydası: **kural taşıyıcısı** olmaları. Proje skill'i, k�
 
 ## 14. Kendi düzenine uyarlamak için
 
-Aynı kurguyu başka bir projeye taşımak için altı ilke yeter. Başlangıç iskeleti [`sablon/KANAL/`](sablon/KANAL)'da.
+Aynı kurguyu başka bir projeye taşımak için altı ilke yeter. Pratikte: [`topografi.toml`](topografi.toml)'u düzenle, `python araclar/kanal.py kur` çalıştır; adım adım rehber [`OZELLESTIR.md`](OZELLESTIR.md)'de.
 
 1. **Modelleri bilişsel yüke ve kotaya göre böl,** markaya göre değil. Her kota havuzuna kendi işini ver.
 2. **Tek bir dosya kanalı kur.** Her ajana aynı yapıda bir şerit (`istek/ isleniyor/ sonuc/ arsiv/`), tek bir ortak günlük. Ajanlar birbirinden habersiz olsa da çalışsın.
