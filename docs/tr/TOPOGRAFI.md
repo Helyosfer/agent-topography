@@ -23,6 +23,7 @@
 12. [Araçlar: MCP'ler ve skill'ler](#12-araçlar-mcpler-ve-skilller)
 13. [Evrim: v1 → v2 → v3](#13-evrim-v1--v2--v3)
 14. [Kendi düzenine uyarlamak için](#14-kendi-düzenine-uyarlamak-için)
+15. [Makineler: evdeki sunucu ve kiralık VPS](#15-makineler-evdeki-sunucu-ve-kiralık-vps)
 
 ---
 
@@ -88,7 +89,7 @@ Bu düzenin tek cümlelik özeti: **güven onayla değil, kapılarla kurulur.** 
 | **ChatGPT** | ChatGPT Plus | Codex (GPT-6.2 Sol), Luna | Kabul ölçütü yazılı uygulama; salt okunur yazı ve denetim |
 | **Google** | Google AI Pro | Antigravity (Hidrojen) | Tarayıcı işi: makale, lisans, fiyat, ücretsiz varlık |
 | **Claude API** | Ön ödemeli kredi (tavan: kredinin %90'ı) | Haiku 5.5 betiği | Ucuz ve hızlı metin işi: özet, tutarlılık, ön denetim |
-| **Altyapı** | Sunucu + GitHub (özel repo, Actions CI) | Herkes | 7/24 makine, kod, CI |
+| **Altyapı** | Ev sunucusu + kiralık VPS + GitHub (özel repo, Actions CI) | Herkes | 7/24 makine, internete açık servisler, kod, CI (bkz. §15) |
 
 Dört bağımsız havuz var. Biri tükenince diğerleri çalışmaya devam ediyor. Yönlendirmenin asıl amacı bu: **pahalı havuzu yalnız pahalı işe harcamak**, ucuz işi ucuz havuza itmek.
 
@@ -456,6 +457,79 @@ Aynı kurguyu başka bir projeye taşımak için yedi ilke yeter. Pratikte: [`to
 5. **Ham araştırmayı ana bağlamdan uzak tut.** İçeri yalnız damıtılmış sonuç (sayı, sayfa, künye) girsin; iş kaynağı beklemesin, etiketle ilerlesin.
 6. **Güveni kapılarla kur, onayla değil.** Test, etiket, kanıt, kırmızı çizgiler ve nabız varsa ajan "onay bekleme" talimatıyla da güvenle çalışır.
 7. **En önemli kuralları makine tutsun.** Yazılı kural unutulur, bağlam sıkıştırmasında düşer. Dokunulmaz dosyalar, `git add -A`, force-push, `--no-verify` ve `ANTHROPIC_API_KEY` için kanca kur: `python tools/guard.py install` ve `python tools/guard.py claude-hook --print-settings`.
+
+## 15. Makineler: evdeki sunucu ve kiralık VPS
+
+Ajanların hepsi tek bir bilgisayarda çalışabilir; düzen bunu gerektirmez. Ama 7/24 süren işler ve internete açık olması gereken servisler için iki makine daha kullanıyorum. İkisinin görevi farklı ve aralarındaki çizgi bilerek çekildi: **bana ait olan evde, internete açık olması gereken kirada.**
+
+| | Ev sunucusu (yerel, bana ait) | Kiralık VPS |
+|---|---|---|
+| Nerede | Evde, kabloyla modeme bağlı | Bir barındırma firmasının veri merkezinde |
+| Ne için | Uzun koşular, ajan oturumları, betik işçi, yedek, ev içi dosya paylaşımı | Alan adına bağlı, internete açık servisler (web, posta) |
+| İnternetten görünür mü | Hayır: modemde açık port yok | Yalnız servisin gerektirdiği portlar |
+| Nasıl bağlanıyorum | Evdeyken yerel ağdan, dışarıdayken özel ağdan (Tailscale); ikisinde de SSH anahtarı | SSH anahtarı; yönetim panelleri yalnız SSH tüneliyle |
+| Veri | Kendi diskimde | Sağlayıcının makinesinde; gerekmeyen kişisel veri tutulmaz |
+
+Bu bölümde adres, kullanıcı adı, anahtar ya da parola yok; olmaması da kuralın kendisi (§15.4).
+
+### 15.1 Ev sunucusu
+
+Bu iş için yeni parçalarla sıfırdan toplanmış bir sunucu: 16 çekirdek, 30 GB RAM, 1 TB SSD, kablolu bağlantı. BIOS'ta "elektrik gelince aç" ayarı açık; kesintiden sonra kimse dokunmadan kalkar.
+
+- **Sistem:** Ubuntu Server LTS. Uygulamalar Docker'da, yönetimi bir ev sunucusu paneliyle (CasaOS). Disk ev ağında paylaşılıyor (Samba), bulut yedeği rclone ile.
+- **Güvenlik duvarı (ufw):** gelen her şey varsayılan olarak kapalı. SSH, panel ve dosya paylaşımı yalnız yerel ağdan açık. `fail2ban` açık. Parolayla SSH girişi kapalı; yalnız anahtar.
+- **Dışarıdan erişim: port açmadan.** Sunucu Tailscale'e (WireGuard tabanlı özel ağ) bağlı. Modemde tek bir port yönlendirmesi yok; sunucu internete görünmez, ama telefonum ya da dizüstüm nerede olursa olsun ona yerel ağdaymış gibi ulaşır. Güvenlik duvarında yalnız Tailscale arayüzüne izin var.
+- **Özel ağın kuralları dar:** ağda yalnız benim cihazlarım var ve yeni kullanıcı yönetici onayı ister. Bir misafirle paylaşılan cihaz yalnız tek bir porta (oyun sunucusu) erişebilir. Tailscale SSH "check" modunda çalışır: bağlanırken yeniden kimlik doğrulaması ister.
+- **Her cihaza ayrı anahtar.** Bir cihazın özel anahtarı başka cihaza kopyalanmaz. Yeni cihaz kendi anahtarını üretir, yalnız açık anahtarı sunucuya eklenir. Bir cihaz kaybolursa yalnız onun anahtarı silinir.
+- **Ajanlar burada çalışır.** Claude Code sunucuda kurulu. Masaüstü uygulamasından SSH ile oturum açıyorum ya da oturumu telefondan sürüyorum. Bilgisayarım uyusa da kapansa da "48 saat, dur denene dek" türü uzun koşu (§8) sunucuda sürer.
+- **Sunucunun ayarı da kayıtlı.** Kurulum betikleri (güvenlik duvarı, Tailscale, parolalı SSH'yi kapatma) ve tarihli güvenlik denetimi raporları sunucuda bir klasörde durur. Kurulum elle değil, betikle tekrarlanabilir.
+
+### 15.2 Kiralık VPS
+
+Bazı şeylerin internetten erişilebilir olması gerekiyor: alan adına bağlı web ve posta. Bunları evden yayınlamak, evdeki makineyi internete açmak demek; o yüzden ayrı, kiralık bir makinedeler.
+
+- **Yalnız gereken açık.** Web ve posta portları açık; geri kalan her şey kapalı. TLS sertifikasını bir ters vekil (reverse proxy) kendisi alır ve yeniler.
+- **Yönetim panelleri internete açık değil.** Panele yalnız SSH tüneliyle ulaşılır (`ssh -L <yerel-port>:localhost:<panel-portu> <sunucu>`), sonra tarayıcıda `http://localhost:<yerel-port>` açılır.
+- **Gizli bilgiler sunucuda kalır.** Servis parolaları VPS'te yalnız yöneticinin okuyabildiği bir klasörde durur. Yerel bir betik parolaya ihtiyaç duyduğunda onu sunucudan ekrana basmadan çeker ve işletim sisteminin şifreli deposuna yazar. Depoda, kanalda, günlükte ve sohbette parola yoktur.
+- **Yan etkili betikler kuru çalışır.** Dışarıya bir şey gönderen betik açık bir bayrak olmadan yalnız ne yapacağını listeler; gerçek gönderimde günlük sınır vardır (§10).
+- **Ajan oturumu doğrudan VPS'te.** Masaüstü uygulamasının SSH bağlantısıyla Claude Code VPS'te açılır. Bu oturumlar yönetici yetkisiyle çalıştığı için §15.4'teki kurallar burada daha da önemlidir.
+
+### 15.3 Topografiye nasıl bağlanıyor?
+
+- **Kanal tek bir makinede durur.** Ajanlar dosyayla haberleştiği için en sağlamı, kanalı ve onu kullanan ajanları aynı makinede tutmak. Ajan başka bir makinedeyse kanala SSH ile o makinede çalışarak ulaşır. Kanalı Dropbox benzeri bir eşitleme servisiyle paylaşmayın: kilit dosyası (`KILIT.txt`) ve `istek/ → isleniyor/` taşıması aynı anda iki yerde olursa yarışa açıktır.
+- **Betik işçinin yeri ev sunucusu.** `api-worker.py` sohbet ajanı değil, kuyruğa bakan bir betik; 7/24 açık bir makinede `systemd` servisi olarak çalışması doğal. Anahtar, yalnız sahibinin okuyabildiği (`chmod 600`) bir ortam dosyasında, `CHANNEL_WORKER_KEY` adıyla durur (§9, `ANTHROPIC_API_KEY` tuzağı):
+
+  ```ini
+  # /etc/systemd/system/kanal-isci.service
+  [Unit]
+  Description=Kanal betik işçisi (api-worker.py)
+  After=network-online.target
+
+  [Service]
+  User=<kullanıcı>
+  EnvironmentFile=/home/<kullanıcı>/.config/kanal-isci.env
+  ExecStart=/home/<kullanıcı>/.local/bin/topo worker --config /home/<kullanıcı>/projem/topography.toml
+  Restart=on-failure
+
+  [Install]
+  WantedBy=multi-user.target
+  ```
+
+  `topo` işçi ekiyle kurulur (`uv tool install "agent-topography[worker] @ git+https://github.com/Helyosfer/agent-topography"`). `kanal-isci.env` dosyasında tek satır vardır: `CHANNEL_WORKER_KEY=...`. Bu dosya depoya girmez. Windows'ta aynı işi [`tools/start-worker.ps1`](../../tools/start-worker.ps1) görür.
+- **Kilit makine başınadır.** `lock` komutu süreci kendi makinesinde arar (§7). Ağır kaynak (motor, GPU) hangi makinedeyse, onu kullanan ajanlar da o makinede çalışır.
+- **Hangi iş nereye?** Kısa ve etkileşimli iş masaüstünde; uzun koşu, betik işçi ve gece işleri ev sunucusunda; internete açık servisle ilgili iş (yapılandırma, kayıt inceleme) VPS'te.
+
+### 15.4 Sunucular için kırmızı çizgiler
+
+§10'daki kurallar sunucularda da geçerli; bunlar onlara ek:
+
+- **Adres, kullanıcı adı, anahtar ve parola hiçbir dosyaya, isteğe, günlüğe ya da sohbete yazılmaz.** Belgelerde yer tutucu kullanılır (`<sunucu>`, `<kullanıcı>`). SSH bağlantıları `~/.ssh/config` içindeki takma adlarla yapılır; istek dosyasında yalnız takma ad geçer.
+- **Güvenlik ayarı onaysız değişmez.** Güvenlik duvarı, özel ağ kuralları, SSH ayarı ve modem ajanların bölgesi değil. Ajan bunlarda yalnız salt okunur denetim yapar; değişiklik önerisini fark (diff) olarak yazar, kullanıcı onaylayınca uygular.
+- **Port açılmaz.** Dışarıdan erişim gerekiyorsa yol özel ağdır; modemde ya da VPS'te yeni port açmak kullanıcının kararıdır.
+- **Başkasının süreci ve verisi:** misafirlerin kullandığı servislerin (ör. oyun sunucusu) süreçlerine ve kayıtlarına dokunulmaz.
+- **Sunucudan kişisel veri çıkmaz.** Bir servisin kayıtlarındaki e-posta, kullanıcı adı gibi veriler rapora ve kanala ham olarak girmez; sayı ya da özet girer.
+
+**Bu bölüm de bir olaydan doğdu:** bir VPS oturumunda servis parolaları sohbete düz metin olarak yazıldı. Sohbet geçmişi de diskte duran bir kayıttır; o andan sonra kural kondu: parola sohbete yazılmaz, gerektiğinde sunucudan gizli girişle alınır, sohbete düşen parola değiştirilir.
 
 ---
 

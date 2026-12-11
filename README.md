@@ -123,6 +123,7 @@ codex mcp add topography -- topo mcp --config /path/to/topography.toml
 | [`pyproject.toml`](pyproject.toml), [`agent_topography/`](agent_topography) | The installable package: the `topo` command wraps the tools above |
 | [`docs/`](docs) | [Topography](docs/TOPOGRAPHY.md) · [Protocol](docs/PROTOCOL.md) · [Customize](docs/CUSTOMIZE.md) · [Field notes](docs/FIELD-NOTES.md) · [Setup by an AI agent](docs/AI-SETUP.md) · [Turkish](docs/tr) |
 | [`manifest/`](manifest) | The MCP servers, plugins and skills this setup uses |
+| [`CHANGELOG.md`](CHANGELOG.md) | What changed in each version |
 
 Model and subscription names are examples; the protocol does not depend on any vendor. This repo contains **no secrets**: no tokens, keys, passwords, server addresses or personal data.
 
