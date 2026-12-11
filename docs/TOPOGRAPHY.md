@@ -23,6 +23,7 @@
 12. [Tools: MCPs and skills](#12-tools-mcps-and-skills)
 13. [Evolution: v1 → v2 → v3](#13-evolution-v1--v2--v3)
 14. [Adapting it to your setup](#14-adapting-it-to-your-setup)
+15. [Machines: the home server and the rented VPS](#15-machines-the-home-server-and-the-rented-vps)
 
 ---
 
@@ -88,7 +89,7 @@ The one-sentence summary of this setup: **trust comes from gates, not approvals.
 | **ChatGPT** | ChatGPT Plus | Codex (GPT-6.2 Sol), Luna | Implementation with written acceptance criteria; read-only writing and review |
 | **Google** | Google AI Pro | Antigravity (Hydrogen) | Browser work: papers, licenses, prices, free assets |
 | **Claude API** | Prepaid credit (cap: 90% of the credit) | The Haiku 5.5 script | Cheap, fast text work: summaries, consistency checks, pre-review |
-| **Infrastructure** | A server + GitHub (private repo, Actions CI) | Everyone | A 24/7 machine, code, CI |
+| **Infrastructure** | Home server + rented VPS + GitHub (private repo, Actions CI) | Everyone | A 24/7 machine, internet-facing services, code, CI (see §15) |
 
 There are four independent pools. When one runs out, the others keep working. That is the real point of routing: **spend the expensive pool only on expensive work**, and push cheap work to the cheap pool.
 
@@ -444,6 +445,79 @@ To carry the same design to another project, seven principles are enough. In pra
 5. **Keep raw research away from the main context.** Only the distilled result (number, page, citation) gets in; work doesn't wait for a source, it moves on with a label.
 6. **Build trust with gates, not approvals.** With tests, labels, evidence, red lines and heartbeats, an agent can work safely even under a "don't wait for approval" instruction.
 7. **Let a machine keep the rules that matter most.** A rule that lives only in a sentence breaks the day an agent forgets it. Put the critical ones in hooks: [`tools/guard.py`](../tools/guard.py) refuses commits to protected files, `git add -A`, force-push and the API-billing trap, whatever the agent remembers.
+
+## 15. Machines: the home server and the rented VPS
+
+Every agent can run on a single computer; the setup does not need more. But for jobs that run around the clock and for services that must be reachable from the internet, I use two more machines. Each has its own job, and the line between them is deliberate: **what I own stays at home, what must face the internet is rented.**
+
+| | Home server (local, mine) | Rented VPS |
+|---|---|---|
+| Where | At home, wired to the router | In a hosting provider's data centre |
+| For | Long runs, agent sessions, the script worker, backups, file sharing at home | Internet-facing services tied to a domain (web, mail) |
+| Visible from the internet | No: no port is open on the router | Only the ports the services need |
+| How I connect | On the home network directly, away from home over a private network (Tailscale); an SSH key either way | An SSH key; admin panels only through an SSH tunnel |
+| Data | On my own disk | On the provider's machine; no personal data that is not needed |
+
+There is no address, user name, key or password in this section, and that absence is the rule itself (§15.4).
+
+### 15.1 The home server
+
+A server built from new parts for this job: 16 cores, 30 GB RAM, a 1 TB SSD, a wired connection. "Power on after power loss" is set in the BIOS, so it comes back after an outage without anyone touching it.
+
+- **System:** Ubuntu Server LTS. Apps run in Docker, managed through a home-server panel (CasaOS). The disk is shared on the home network (Samba) and backed up to the cloud with rclone.
+- **Firewall (ufw):** all incoming traffic is closed by default. SSH, the panel and file sharing are open to the home network only. `fail2ban` is on. Password login over SSH is off; keys only.
+- **Access from outside, without opening a port.** The server is on Tailscale (a private network built on WireGuard). There is not a single port forward on the router, so the server is invisible from the internet, yet my phone or laptop reaches it from anywhere as if it were on the home network. The firewall allows only the Tailscale interface for this.
+- **Tight rules on the private network:** only my own devices are on it, and new users need admin approval. A device shared with a guest can reach a single port (a game server) and nothing else. Tailscale SSH runs in "check" mode, which asks to authenticate again when connecting.
+- **One key per device.** A device's private key is never copied to another device. A new device makes its own key and only its public key is added to the server. If a device is lost, only its key is removed.
+- **The agents run here.** Claude Code is installed on the server. I open sessions from the desktop app over SSH, or drive a session from my phone. Whether my computer sleeps or is switched off, a long run such as "48 hours, until told to stop" (§8) keeps going on the server.
+- **The server's own setup is on record.** Setup scripts (firewall, Tailscale, turning off password SSH) and dated security-audit reports live in a folder on the server, so the setup is repeatable by script, not by hand.
+
+### 15.2 The rented VPS
+
+Some things must be reachable from the internet: web and mail on a domain. Serving them from home would mean opening the home machine to the internet, so they live on a separate, rented machine.
+
+- **Only what is needed is open.** The web and mail ports are open; everything else is closed. A reverse proxy obtains and renews the TLS certificate on its own.
+- **Admin panels are not on the internet.** A panel is reached only through an SSH tunnel (`ssh -L <local-port>:localhost:<panel-port> <server>`), then opened in the browser at `http://localhost:<local-port>`.
+- **Secrets stay on the server.** Service passwords live on the VPS in a folder only the administrator can read. When a local script needs a password, it fetches it from the server without printing it and stores it in the operating system's encrypted store. No password appears in the repo, the channel, the log or a chat.
+- **Scripts with side effects run dry.** A script that sends anything out only lists what it would do unless given an explicit flag, and real sending has a daily cap (§10).
+- **Agent sessions run on the VPS itself.** Through the desktop app's SSH connection, Claude Code opens directly on the VPS. These sessions run with administrator rights, which makes the rules in §15.4 matter even more here.
+
+### 15.3 How it fits the topography
+
+- **The channel lives on one machine.** Agents talk through files, so the sturdiest setup keeps the channel and the agents that use it on the same machine. An agent on another machine reaches the channel by working on that machine over SSH. Don't share the channel through a Dropbox-style sync service: the lock file (`LOCK.txt`) and the move from `inbox/` to `working/` are open to races when they happen in two places at once.
+- **The script worker belongs on the home server.** `api-worker.py` is not a chat agent but a script that watches a queue, so a `systemd` service on an always-on machine is its natural home. The key lives in an environment file only its owner can read (`chmod 600`), under the name `CHANNEL_WORKER_KEY` (§9, the `ANTHROPIC_API_KEY` trap):
+
+  ```ini
+  # /etc/systemd/system/channel-worker.service
+  [Unit]
+  Description=Channel script worker (api-worker.py)
+  After=network-online.target
+
+  [Service]
+  User=<user>
+  EnvironmentFile=/home/<user>/.config/channel-worker.env
+  ExecStart=/home/<user>/.local/bin/topo worker --config /home/<user>/my-project/topography.toml
+  Restart=on-failure
+
+  [Install]
+  WantedBy=multi-user.target
+  ```
+
+  `topo` is installed with the worker extra (`uv tool install "agent-topography[worker] @ git+https://github.com/Helyosfer/agent-topography"`). `channel-worker.env` holds a single line: `CHANNEL_WORKER_KEY=...`. That file never enters the repo. On Windows, [`tools/start-worker.ps1`](../tools/start-worker.ps1) does the same job.
+- **A lock is per machine.** The `lock` command looks for the process on its own machine (§7). Whichever machine holds the heavy resource (engine, GPU), the agents that use it run on that machine.
+- **What runs where?** Short, interactive work on the desktop; long runs, the script worker and overnight jobs on the home server; work on the internet-facing services (configuration, reading logs) on the VPS.
+
+### 15.4 Red lines for servers
+
+The rules in §10 apply on the servers too; these come on top:
+
+- **No address, user name, key or password is written into any file, request, log or chat.** Docs use placeholders (`<server>`, `<user>`). SSH connections go through aliases in `~/.ssh/config`; a request names only the alias.
+- **Security settings don't change without approval.** The firewall, the private network's rules, SSH settings and the router are not agent territory. An agent may audit them read-only, writes any proposed change as a diff, and applies it only after the user approves.
+- **No new ports.** If something needs outside access, the path is the private network; opening a port on the router or the VPS is the user's decision.
+- **Other people's processes and data:** services that guests use (a game server, for example) are not touched, nor are their logs.
+- **No personal data leaves the server.** E-mail addresses, user names and the like from a service's logs never enter a report or the channel raw; a count or a summary does.
+
+**This section also came from an incident:** in one VPS session, service passwords were typed into the chat in plain text. A chat history is a record on disk too; from then on the rule was: no password in a chat, fetch it from the server with hidden input when needed, and change any password that lands in a chat.
 
 ---
 

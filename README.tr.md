@@ -122,6 +122,7 @@ Sahada 12 gün: **91** iş paketi, **357** günlük satırı, **135** KABUL kara
 | [`pyproject.toml`](pyproject.toml), [`agent_topography/`](agent_topography) | Kurulabilir paket: `topo` komutu yukarıdaki araçları çağırır |
 | [`docs/tr/`](docs/tr) | [Topografi](docs/tr/TOPOGRAFI.md) · [Protokol](docs/tr/KANAL-PROTOKOLU.md) · [Özelleştir](docs/tr/OZELLESTIR.md) · [Saha notları](docs/tr/SAHA-NOTLARI.md) · [Bir yapay zekâ ajanıyla kurulum](docs/tr/AI-KURULUM.md) |
 | [`manifest/`](manifest) | Bu düzenin kullandığı MCP'ler, eklentiler ve skill'ler |
+| [`CHANGELOG.md`](CHANGELOG.md) | Her sürümde ne değişti |
 
 Model ve abonelik adları örnektir; protokol hiçbir şirkete bağlı değildir. Bu depoda **gizli bilgi yoktur**: anahtar, şifre, sunucu adresi ya da kişisel veri yok.
 
