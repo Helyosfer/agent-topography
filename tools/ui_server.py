@@ -5,7 +5,7 @@
   python tools/ui_server.py [--config …]                                (from a clone)
   topo ui --host 100.101.102.103        also from your phone, over a VPN such as Tailscale or WireGuard
 
-The simple panel (/) is a conversation with Codex or Claude, with the thinking effort chosen per message;
+The simple panel (/) is a conversation with Codex, Claude or Antigravity, with the thinking effort chosen per message;
 agents.py runs them, confined to the project folder.
 The advanced panel (/advanced) shows what waits for you (stalled lanes, results nobody reviewed), every lane's
 work and the log. Its buttons do what channel.py does, on the same files, under the name "User" in the log:

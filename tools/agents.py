@@ -1,6 +1,6 @@
-"""agents.py — conversations with Codex and Claude Code for the control panel (ui_server.py).
+"""agents.py — conversations with Codex, Claude Code and Antigravity for the control panel (ui_server.py).
 
-Every message runs the agent's own command once (`codex exec` / `claude -p`), signed in as you are, and goes on
+Every message runs the agent's own command once (`codex exec` / `claude -p` / `agy`), signed in as you are, and goes on
 with the same session. That is why the thinking effort can change with every message.
 
 What an agent started here may do is fixed, and enforced by the tools themselves, not by asking nicely:
@@ -8,6 +8,9 @@ What an agent started here may do is fixed, and enforced by the tools themselves
           commands have no network, and .git is read-only. Your Codex config, MCP servers and rules are not loaded.
   Claude  runs with --restricted: its file tools work only inside the project folder. It gets a shell only where
           Claude Code's sandbox works (see sandbox_problem), and never outside that sandbox.
+  Antigravity   may edit files in the project folder; anything else needs an approval that nobody gives here, so it is
+          refused. It gets no shell and no MCP tools: its sandbox switches itself off, without failing, on computers
+          where it can't run. Written from its documentation (CLI 1.6).
 One agent works in the folder at a time. Conversations are kept in <channel>/.chats/, readable by you only.
 """
 from __future__ import annotations
@@ -30,7 +33,8 @@ import time
 
 import channel as ch
 
-NAMES = {"codex": "Codex", "claude": "Claude"}
+NAMES = {"codex": "Codex", "claude": "Claude", "antigravity": "Antigravity"}
+PROGRAMS = {"antigravity": "agy"}   # where the command is called something else
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_EFFORT = "medium"
 CLAUDE_MODELS = ["opus", "sonnet", "haiku", "fable"]   # aliases: always the newest of each
@@ -60,10 +64,10 @@ class Refused(Exception):
         self.status, self.body = status, {"error": code, **values}
 
 
-# ─────────────────────────────── the two tools ───────────────────────
+# ─────────────────────────────── the tools ───────────────────────────
 
 def program(tool: str) -> list[str] | None:
-    found = shutil.which(tool)
+    found = shutil.which(PROGRAMS.get(tool, tool))
     return [found] if found else None
 
 
@@ -87,6 +91,13 @@ def sandbox_problem() -> str:
     return "blocked" if tried.returncode else ""
 
 
+def no_shell(tool: str) -> str:
+    """Why this tool runs no commands when started here; "" if it does."""
+    if tool == "claude":
+        return sandbox_problem()
+    return "policy" if tool == "antigravity" else ""
+
+
 @functools.lru_cache(maxsize=1)
 def codex_models() -> list[str]:
     try:
@@ -105,6 +116,12 @@ def command(tool: str, model: str, effort: str, session: str) -> list[str]:
                 "--ignore-user-config", "--ignore-rules", "-c", 'sandbox_mode="workspace-write"',
                 "-c", 'approval_policy="never"', "-c", f'model_reasoning_effort="{effort}"',
                 *(["-m", model] if model else []), *([session] if session else []), "-"]
+    if tool == "antigravity":
+        # Its model names carry an effort of their own (…-high), and which one wins is not documented: no model choice.
+        rules = {"permissions": {"deny": ["command(*)", "unsandboxed(*)", "mcp(*)"]}}
+        return [*(program(tool) or []), "--no-server", "--input-format", "stream-json", "--output-format", "stream-json",
+                "--mode=accept-edits", "--sandbox", "--settings", json.dumps(rules), "--effort", effort,
+                *(["--conversation", session] if session else [])]
     tools, box = ["Read", "Edit", "Write", "Glob", "Grep"], []
     if not sandbox_problem():
         tools.append("Bash")
@@ -114,6 +131,12 @@ def command(tool: str, model: str, effort: str, session: str) -> list[str]:
             "--restricted", "--strict-mcp-config", "--permission-mode", "acceptEdits", "--permission-prompts", "none",
             "--tools", ",".join(tools), *box, "--effort", effort,
             *(["--model", model] if model else []), *(["--resume", session] if session else [])]
+
+
+def as_input(tool: str, prompt: str) -> bytes:
+    if tool == "antigravity":
+        prompt = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
+    return prompt.encode("utf-8")
 
 
 def bare_command(line: str) -> str:
@@ -146,7 +169,7 @@ class Reader:
     """Turns a tool's JSON lines into the answer shown on the page."""
 
     def __init__(self, tool: str, answer: dict, repo: pathlib.Path):
-        self.read = self.codex if tool == "codex" else self.claude
+        self.read = {"codex": self.codex, "claude": self.claude, "antigravity": self.antigravity}[tool]
         self.answer, self.repo = answer, repo
         self.session, self.finished, self.error = "", False, ""
         self.said: list[str] = []
@@ -219,6 +242,37 @@ class Reader:
             self.error = "" if self.finished else str(e.get("result") or e.get("subtype") or "")
 
 
+    def antigravity(self, e: dict) -> None:
+        # Files it changes are found by comparing the folder before and after (uncommitted).
+        kind = e.get("event")
+        if kind == "init":
+            self.session = str(e.get("conversation_id", ""))
+        elif kind == "step_update":
+            x = e["step_update"]
+            info = x.get("tool_info") or {}
+            if x.get("step_type") == "agent_response":
+                self.partial += x.get("text_delta") or ""
+                if x.get("state") == "DONE":
+                    self.said.append(self.partial)
+                    self.partial = ""
+                self.text()
+            elif x.get("step_type") == "tool" and "run_command" in (x.get("tool_name"), info.get("name")):
+                key = str(x["step_index"])
+                if key not in self.open:
+                    self.step(key, str((info.get("parameters") or {}).get("CommandLine", "")))
+                if x.get("state") == "DONE":
+                    self.open[key]["ok"] = not info.get("error")
+        elif kind == "result":
+            r = e["result"]
+            self.finished = r.get("status") == "SUCCESS"
+            self.error = "" if self.finished else str(r.get("error") or r.get("status") or "")
+            if self.error.startswith("authentication"):
+                self.error = "signed_out"   # the page says how to sign in
+            if self.finished and not self.answer["text"]:
+                self.said.append(str(r.get("response") or ""))
+                self.text()
+
+
 def end_process(p: subprocess.Popen) -> None:
     """The agent and everything it started."""
     if os.name == "nt":
@@ -238,7 +292,7 @@ def end_process(p: subprocess.Popen) -> None:
 # ─────────────────────────────── conversations ───────────────────────
 
 def tool_of(lane: dict) -> str | None:
-    """Which of the two tools a lane of the config uses, if any."""
+    """Which of these tools a lane of the config uses, if any."""
     name = str(lane.get("tool", "")).lower()
     return None if lane["type"] == "script" else next((t for t in NAMES if t in name), None)
 
@@ -307,9 +361,9 @@ class Runner:
         for t, name in NAMES.items():
             lane = next((a["lane"] for a in c["agent"] if tool_of(a) == t), None)
             installed = bool(program(t))
-            tools.append({"id": t, "name": name, "installed": installed, "no_commands": "" if t == "codex" else sandbox_problem(),
+            tools.append({"id": t, "name": name, "installed": installed, "no_commands": no_shell(t),
                           "effort": by_lane.get(lane, DEFAULT_EFFORT),
-                          "models": (codex_models() if t == "codex" else CLAUDE_MODELS) if installed else []})
+                          "models": {"codex": codex_models, "claude": lambda: CLAUDE_MODELS}.get(t, list)() if installed else []})
         # Lanes run in windows of their own; the page warns if one is at work in the same folder.
         at_work = [a["name"] for a in c["agent"] if a["type"] == "implementer" and ch.count(ch.lane_dir(c, a["lane"], "working"))]
         return {"project": c["project"]["name"], "language": ch.lang(c), "chats": listed, "tools": tools, "at_work": at_work,
@@ -332,7 +386,7 @@ class Runner:
 
     def brief(self, c: dict, tool: str) -> str:
         t, r = BRIEF[ch.lang(c)], ch.rules(c)
-        lines = [t["head"], t["folder"], t["commands"] if tool == "codex" or not sandbox_problem() else t["no_commands"]]
+        lines = [t["head"], t["folder"], t["commands"] if not no_shell(tool) else t["no_commands"]]
         if r["protected_files"]:
             lines.append(t["protected"].format(x=", ".join(map(str, r["protected_files"]))))
         if r["red_lines"]:
@@ -384,7 +438,7 @@ class Runner:
         env = {k: v for k, v in os.environ.items() if k not in HIDDEN_KEYS}
         errors = tempfile.TemporaryFile()
         with tempfile.TemporaryFile() as given:   # files, not pipes: neither side can block the other
-            given.write(prompt.encode("utf-8"))
+            given.write(as_input(x["tool"], prompt))
             given.seek(0)
             try:
                 p = subprocess.Popen(command(x["tool"], x["model"], answer["effort"], x["session"]), cwd=repo, env=env,

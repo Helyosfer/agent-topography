@@ -93,7 +93,7 @@ codex mcp add topography -- topo mcp --config /path/to/topography.toml
 | `channel.py watch` | The coordinator's watcher: wakes on a new result or a stalled agent |
 | `channel.py lock acquire / release / status` | Race-safe lock for one shared heavy resource (engine, GPU, emulator) |
 | `channel.py stop` · `resume` | Kill switch: every agent stops at its next loop step |
-| `topo ui` | The [control panel](docs/CUSTOMIZE.md#control-panel) in your browser. Simple: talk to Codex or Claude and choose the thinking effort per message. Advanced: what waits for you, every lane, review and stop buttons |
+| `topo ui` | The [control panel](docs/CUSTOMIZE.md#control-panel) in your browser. Simple: talk to Codex, Claude or Antigravity and choose the thinking effort per message. Advanced: what waits for you, every lane, review and stop buttons |
 | `channel.py reclaim --lane codex` | Takes a stalled lane's waiting work to the coordinator |
 | `channel.py setup --refresh` | Regenerates instructions after a config change; never touches the log, requests or your hand edits |
 

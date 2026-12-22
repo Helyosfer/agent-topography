@@ -1,6 +1,6 @@
-"""Stands in for the codex and claude commands: speaks their JSON lines, does what the prompt says.
+"""Stands in for the codex, claude and agy (Antigravity) commands: speaks their JSON lines, does what the prompt says.
 
-  python fake_agent.py codex|claude <the real command's arguments>      (the prompt comes on stdin)
+  python fake_agent.py codex|claude|antigravity <the real command's arguments>      (the prompt comes on stdin)
 Every call is appended to $FAKE_LOG, so tests can check how the real tool would have been started.
 """
 import json
@@ -11,6 +11,8 @@ import time
 
 tool, args = sys.argv[1], sys.argv[2:]
 prompt = sys.stdin.read()
+if tool == "antigravity":   # its prompts are JSON lines
+    prompt = json.loads(prompt)["message"]["content"]
 with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
     f.write(json.dumps({"tool": tool, "args": args, "prompt": prompt, "cwd": os.getcwd(),
                         "keys": [k for k in os.environ if k in ("ANTHROPIC_API_KEY", "CHANNEL_WORKER_KEY")]}) + "\n")
@@ -39,6 +41,26 @@ if tool == "codex":
     say(type="item.completed", item={"id": "2", "type": "file_change", "changes": [{"path": path, "kind": "update"}], "status": "completed"})
     say(type="item.completed", item={"id": "3", "type": "agent_message", "text": f"codex: {last}"})
     say(type="turn.completed", usage={})
+elif tool == "antigravity":
+    def step(index, kind, state, **more):
+        say(event="step_update", step_update={"conversation_id": SESSION, "step_index": index, "state": state, "step_type": kind, **more})
+    if last == "crash":
+        # What agy 1.6.2 does when nobody is signed in.
+        print("Error: authentication required. Run 'agy' to log in, then retry.", file=sys.stderr)
+        say(event="result", result={"conversation_id": "", "status": "ERROR", "response": "", "error": "authentication failed or timed out"})
+        sys.exit(1)
+    say(event="init", conversation_id=SESSION, init={"cwd": os.getcwd(), "tools": ["run_command", "write_to_file"]})
+    step(0, "user_input", "DONE")
+    for part in ("antigravity: ", last):
+        step(1, "agent_response", "ACTIVE", text_delta=part)
+    step(1, "agent_response", "DONE")
+    step(2, "tool", "ACTIVE", tool_name="run_command", tool_info={"name": "run_command", "parameters": {"CommandLine": "npm test"}})
+    step(2, "tool", "DONE", tool_name="run_command", tool_info={"name": "run_command", "parameters": {"CommandLine": "npm test"},
+                                                              "error": {"type": "permission", "message": "denied"}})
+    pathlib.Path("free.txt").write_text(f"changed for {last}")
+    failed = last == "fail"
+    say(event="result", result={"conversation_id": SESSION, "status": "ERROR" if failed else "SUCCESS", "response": f"antigravity: {last}",
+                                **({"error": "quota reached"} if failed else {})})
 else:
     say(type="system", subtype="init", session_id=SESSION)
     if last == "crash":
