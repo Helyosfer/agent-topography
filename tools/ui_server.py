@@ -5,9 +5,11 @@
   python tools/ui_server.py [--config …]                                (from a clone)
   topo ui --host 100.101.102.103        also from your phone, over a VPN such as Tailscale or WireGuard
 
-Shows what waits for you (stalled lanes, results nobody reviewed), every lane's work and the log. Its buttons
-do what channel.py does, on the same files, under the name "User" in the log: accept a result or ask for a
-fix, open a request, stop and resume, take back a stalled lane's work. It keeps no state of its own.
+The simple panel (/) is a conversation with Codex or Claude, with the thinking effort chosen per message;
+agents.py runs them, confined to the project folder.
+The advanced panel (/advanced) shows what waits for you (stalled lanes, results nobody reviewed), every lane's
+work and the log. Its buttons do what channel.py does, on the same files, under the name "User" in the log:
+accept a result or ask for a fix, open a request, stop and resume, take back a stalled lane's work.
 
 It listens on this computer only, and answers only its own page: other websites open in the same browser
 can neither read the channel nor press its buttons. With --host it listens on that one address instead and
@@ -24,6 +26,7 @@ import os
 import pathlib
 import re
 import secrets
+import signal
 import socket
 import sys
 import threading
@@ -33,9 +36,15 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import agents  # noqa: E402
 import channel as ch  # noqa: E402
+from agents import Refused  # noqa: E402
 
-PAGE = pathlib.Path(__file__).resolve().parent / "ui.html"
+PAGES = pathlib.Path(__file__).resolve().parent / "ui"
+FILES = {"/": ("index.html", "text/html"), "/advanced": ("index.html", "text/html"), "/ui/style.css": ("style.css", "text/css"),
+         **{f"/ui/{x}.js": (f"{x}.js", "text/javascript") for x in ("common", "advanced", "chat")}}
+POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; "
+          "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 USER = {"en": "User", "tr": "Kullanıcı"}
 FIX_TITLE = {"en": "Fix: {title}", "tr": "Düzelt: {title}"}
 FIX_ACCEPTANCE = {"en": "- What the review found is fixed, with evidence\n- Every acceptance criterion of {id} still holds",
@@ -45,14 +54,6 @@ MAX_BODY = 200_000
 LOG_LINE = re.compile(r"- (\d{4}-\d\d-\d\d \d\d:\d\d) · (.*)")
 LOCAL_NAMES = {"127.0.0.1", "localhost"}
 KEY_FILE = pathlib.Path("~/.config/agent-topography/ui-key")
-
-
-class Refused(Exception):
-    """An error the page explains in the channel's language: a code, and values for its text."""
-
-    def __init__(self, status: int, code: str, **values):
-        super().__init__(code)
-        self.status, self.body = status, {"error": code, **values}
 
 
 # ─────────────────────────────── reading ─────────────────────────────
@@ -119,7 +120,7 @@ def reviewed(c: dict, results: dict, log: list[dict]) -> set[str]:
     return out
 
 
-def state(c: dict) -> dict:
+def state(c: dict, efforts: dict[str, str]) -> dict:
     root, language, n = ch.channel_dir(c), ch.lang(c), ch.N(c)
     requests, results, log = request_files(c), result_files(c), log_entries(c)
 
@@ -142,7 +143,7 @@ def state(c: dict) -> dict:
                 spent = 0.0
             budget = {"spent": spent, "cap": a.get("budget_usd", 20)}
         lanes.append({"lane": a["lane"], "agent": a["name"], "type": a["type"], "heartbeat": beat, "age": x["age"],
-                      "stalled": x["stalled"], "budget": budget,
+                      "stalled": x["stalled"], "budget": budget, "effort": efforts.get(a["lane"]),
                       **{f: [card(p, f == "inbox") for p in sorted(ch.lane_dir(c, a["lane"], f).glob("*.md"))]
                          for f in ("inbox", "working")}})
     done = reviewed(c, results, log)
@@ -252,12 +253,21 @@ def do_reclaim(c: dict, body: dict) -> dict:
     return run(c, ch.cmd_reclaim, lane=a["lane"], id=[], force=False)
 
 
+def do_stop(c: dict, body: dict, runner: agents.Runner) -> dict:
+    out = run(c, ch.cmd_stop, reason=one_line(body.get("reason")) or None)
+    runner.stop()   # an agent started from this panel can be ended at once; the lanes stop at their next step
+    return out
+
+
 ACTIONS = {
-    "/api/request": do_request,
-    "/api/review": do_review,
-    "/api/reclaim": do_reclaim,
-    "/api/stop": lambda c, body: run(c, ch.cmd_stop, reason=one_line(body.get("reason")) or None),
-    "/api/resume": lambda c, body: run(c, ch.cmd_resume),
+    "/api/request": lambda c, body, runner: do_request(c, body),
+    "/api/review": lambda c, body, runner: do_review(c, body),
+    "/api/reclaim": lambda c, body, runner: do_reclaim(c, body),
+    "/api/stop": do_stop,
+    "/api/resume": lambda c, body, runner: run(c, ch.cmd_resume),
+    "/api/effort": lambda c, body, runner: runner.set_effort(c, body.get("lane"), body.get("effort")),
+    "/api/chat/send": lambda c, body, runner: runner.send(c, body),
+    "/api/chat/stop": lambda c, body, runner: runner.stop(str(body.get("id"))),
 }
 
 
@@ -314,16 +324,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         def go():
             url = urllib.parse.urlsplit(self.path)
-            if not (self.server.key and url.path == "/"):   # the page itself holds nothing; it asks for the key
+            if not (self.server.key and url.path in FILES):   # the page itself holds nothing; it asks for the key
                 self.check_caller()
-            if url.path == "/":
-                nonce = secrets.token_urlsafe(16)
-                page = PAGE.read_text(encoding="utf-8").replace("{{nonce}}", nonce).encode("utf-8")
-                policy = (f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; "
-                          "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-                self.answer(200, page, "text/html; charset=utf-8", **{"Content-Security-Policy": policy})
+            if url.path in FILES:
+                name, kind = FILES[url.path]
+                self.answer(200, (PAGES / name).read_bytes(), f"{kind}; charset=utf-8", **{"Content-Security-Policy": POLICY})
             elif url.path == "/api/state":
-                self.answer_json(200, state(load(self.server.config)))
+                c = load(self.server.config)
+                self.answer_json(200, state(c, self.server.runner.efforts(c)))
+            elif url.path == "/api/chats":
+                self.answer_json(200, self.server.runner.overview(load(self.server.config)))
+            elif url.path == "/api/chat":
+                q = urllib.parse.parse_qs(url.query)
+                self.answer_json(200, self.server.runner.show(load(self.server.config), q.get("id", [""])[0], q.get("version", [""])[0]))
             elif url.path == "/api/item":
                 rid = urllib.parse.parse_qs(url.query).get("id", [""])[0]
                 self.answer_json(200, item(load(self.server.config), rid))
@@ -346,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise Refused(400, "bad_request")
             with self.server.writing:
-                self.answer_json(200, action(load(self.server.config), body))
+                self.answer_json(200, action(load(self.server.config), body, self.server.runner))
         self.handle_with(go)
 
 
@@ -357,7 +370,12 @@ class Server(ThreadingHTTPServer):
     def __init__(self, address, config: pathlib.Path, key: str | None):
         super().__init__(address, Handler)
         self.config, self.key = config, key
+        self.runner = agents.Runner()
         self.writing = threading.Lock()   # one change at a time: IDs and the queue limit are check-then-write
+
+    def server_close(self) -> None:
+        super().server_close()
+        self.runner.stop()   # leave no agent working behind a closed panel
 
 
 def private_address(host: str) -> str:
@@ -439,6 +457,10 @@ def main() -> int:
     url += f"#key={key}" if key else ""
     if has_desktop() and not a.no_browser:
         webbrowser.open(url)
+    # `systemctl stop` and closing the terminal must end a running agent too, as Ctrl+C does.
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), signal.default_int_handler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
