@@ -306,6 +306,19 @@ topo ui --port 9000 --no-browser            # another port; only print the addre
 
 The panel listens on this computer only and refuses requests from other websites open in the same browser. It does not start agents or edit the config.
 
+**From your phone or another computer.** Put both devices on a VPN (Tailscale, WireGuard) and give the panel this computer's VPN address:
+
+```bash
+topo ui --host $(tailscale ip -4)           # prints a link with a key: open it once on each device
+topo ui --host $(tailscale ip -4) --new-key # lost a device? replaces the key, old ones stop working
+```
+
+- The key is made on first use and kept in `~/.config/agent-topography/ui-key`, readable by you only. Whoever has it can give your agents work, so treat the link like a password.
+- The panel speaks plain HTTP and relies on the VPN for encryption. It refuses public addresses and `0.0.0.0`. A home-network address works, but there the key crosses the network unencrypted.
+- If the machine has a firewall, open the port on the VPN interface only, for example `sudo ufw allow in on tailscale0 to any port 8765 proto tcp`.
+- No VPN? An SSH tunnel needs no key and no `--host`: `ssh -L 8765:127.0.0.1:8765 <server>`, then open `http://127.0.0.1:8765/`.
+- Run as a service, it keeps the key out of its output and prints where the key file is.
+
 ---
 
 ## MCP server

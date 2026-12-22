@@ -36,6 +36,8 @@ Notable changes to agent-topography. Versions follow `pyproject.toml`; each rele
 ### Added · Eklenen
 - `topo ui`: a control panel in your browser. Stalled lanes and unreviewed results on top, every lane's work below; accept, ask for a fix, open a request, stop, resume, take work back. No extra packages.
   Tarayıcıda kontrol paneli. Üstte duran şeritler ve denetlenmemiş sonuçlar, altında şeritlerin işleri; kabul et, düzeltme iste, istek aç, durdur, sürdür, işi geri al. Ek paket gerekmez.
+- `topo ui --host <VPN address>`: the panel from your phone, with a key; public addresses are refused.
+  Panel telefonundan, anahtarla; herkese açık adresler reddedilir.
 - A test suite (`tests/`) and CI on Linux, Windows and macOS. · Test takımı ve üç işletim sisteminde CI.
 
 ### Docs · Belgeler

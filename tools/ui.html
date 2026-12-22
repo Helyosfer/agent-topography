@@ -56,6 +56,7 @@ section { margin-top: 2.25rem; }
 .waiting .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .waiting .stalled { background: var(--survey-wash); }
 .clear { padding: 1rem; background: var(--sheet); border-radius: 10px; color: var(--soft); }
+.ask { margin-top: 1.5rem; max-width: 34rem; color: var(--ink); } .ask label { margin-top: 0; }
 .status { font-weight: 600; }
 .DONE { color: var(--wood); } .PARTIAL { color: var(--ochre); } .STOPPED { color: var(--survey); }
 
@@ -169,13 +170,14 @@ const TEXT = {
     acceptanceHint: "One per line; the agent checks each one", isUrgent: "Urgent: goes ahead of the queue", send: "Send request", sent: "Request sent",
     reason: "Reason", reasonHint: "Optional; every agent sees it", stopExplain: "Every agent finishes its current step and takes nothing new until you resume.",
     didStop: "Agents stopped", didResume: "Agents resumed", didTake: "Work moved to the coordinator",
+    key: "Key", keyHint: "It is in the link topo ui printed, and in ~/.config/agent-topography/ui-key on the computer it runs on.", open: "Open",
     status: { DONE: "Done", PARTIAL: "Partly done", STOPPED: "Stopped" },
     errors: {
       offline: "The panel's server isn't answering. Start it again with topo ui.", no_channel: "This channel has no folders yet. Run topo setup.",
       bad_config: "topography.toml has a problem: {detail}", unknown_id: "This request no longer exists.", unknown_lane: "This lane no longer exists.",
       queue_full: "This lane already has {limit} waiting requests. Wait until it takes one.", stopped: "Agents are stopped. Resume them first.",
       note_required: "Say what is wrong, so the agent knows what to fix.", missing_field: "Fill in every field.",
-      not_stalled: "The lane is active again, so its work stays there.", wrong_address: "Open the panel at the address topo ui printed.",
+      not_stalled: "The lane is active again, so its work stays there.", need_key: "This key isn't right.", wrong_address: "Open the panel at the address topo ui printed.",
       failed: "That didn't work: {detail}",
     },
   },
@@ -193,13 +195,14 @@ const TEXT = {
     acceptanceHint: "Her satıra bir ölçüt; ajan her birini denetler", isUrgent: "Acil: sıranın önüne geçer", send: "İsteği gönder", sent: "İstek gönderildi",
     reason: "Neden", reasonHint: "İsteğe bağlı; bütün ajanlar görür", stopExplain: "Her ajan o anki adımını bitirir ve sen sürdürene kadar yeni iş almaz.",
     didStop: "Ajanlar durduruldu", didResume: "Ajanlar sürdürüldü", didTake: "İş koordinatöre taşındı",
+    key: "Anahtar", keyHint: "topo ui'nin yazdığı bağlantıda ve çalıştığı bilgisayarda ~/.config/agent-topography/ui-key dosyasında.", open: "Aç",
     status: { DONE: "Bitti", PARTIAL: "Kısmen bitti", STOPPED: "Durdu" },
     errors: {
       offline: "Panelin sunucusu yanıt vermiyor. topo ui ile yeniden başlat.", no_channel: "Bu kanalın klasörleri henüz yok. topo setup çalıştır.",
       bad_config: "topography.toml dosyasında sorun var: {detail}", unknown_id: "Bu istek artık yok.", unknown_lane: "Bu şerit artık yok.",
       queue_full: "Bu şeritte zaten {limit} istek bekliyor. Birini almasını bekle.", stopped: "Ajanlar durdurulmuş. Önce sürdür.",
       note_required: "Ajanın neyi düzelteceğini bilmesi için sorunu yaz.", missing_field: "Bütün alanları doldur.",
-      not_stalled: "Şerit yeniden çalışıyor, işi onda kalıyor.", wrong_address: "Paneli topo ui'nin yazdığı adresten aç.",
+      not_stalled: "Şerit yeniden çalışıyor, işi onda kalıyor.", need_key: "Bu anahtar doğru değil.", wrong_address: "Paneli topo ui'nin yazdığı adresten aç.",
       failed: "Olmadı: {detail}",
     },
   },
@@ -208,6 +211,17 @@ const STATUS = { DONE: "DONE", PARTIAL: "PARTIAL", STOPPED: "STOPPED", "BİTTİ"
 const $ = id => document.getElementById(id);
 let T = TEXT[(navigator.language || "en").startsWith("tr") ? "tr" : "en"];
 let state = null, shown = "";
+
+/* The key arrives once in the link's #key=…; keep it on this device and take it out of the address bar. */
+const store = { get: () => { try { return localStorage.getItem("key") || ""; } catch { return ""; } }, set: v => { try { localStorage.setItem("key", v); } catch { /* private mode: ask each time */ } } };
+let key = store.get();
+function keyFromLink() {
+  const given = location.hash.match(/^#key=(\w+)$/);
+  if (!given) return;
+  key = given[1]; store.set(key);
+  history.replaceState(null, "", location.pathname);
+}
+keyFromLink();
 
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
 function el(tag, props = {}, ...children) {
@@ -227,7 +241,8 @@ const money = x => x.toLocaleString(document.documentElement.lang, { minimumFrac
 async function call(path, body) {
   let response;
   try {
-    response = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+    const headers = key ? { Authorization: `Bearer ${key}` } : {};
+    response = await fetch(path, body ? { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) } : { headers });
   } catch { throw { error: "offline" }; }
   const data = await response.json().catch(() => ({ error: "failed", detail: response.status }));
   if (!response.ok) throw data;
@@ -375,6 +390,22 @@ $("stop").addEventListener("click", () => {
     () => call("/api/stop", { reason: reason.value }));
 });
 
+function askKey() {
+  if ($("key")) return;   // already asking: don't wipe what is being typed
+  $("main").hidden = $("stop").hidden = true;
+  const input = el("input", { id: "key", autocomplete: "off", autocapitalize: "off", spellcheck: false }), problem = el("p", { class: "problem", role: "alert" });
+  const go = el("button", { class: "main" }, T.open);
+  const send = () => act(go, problem, async () => {
+    const before = key;
+    key = input.value.trim();
+    try { await call("/api/state"); } catch (e) { key = before; throw e; }
+    store.set(key); $("bands").replaceChildren();
+  });
+  go.addEventListener("click", send);
+  input.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+  $("bands").replaceChildren(el("div", { class: "clear ask" }, field(T.key, T.keyHint, input), problem, el("div", { class: "actions" }, go)));
+}
+
 async function refresh() {
   try {
     const next = await call("/api/state"), text = JSON.stringify(next);
@@ -385,10 +416,12 @@ async function refresh() {
   } catch (e) {
     if (!e.error) throw e;
     shown = "";
+    if (e.error === "need_key") { askKey(); return; }
     $("bands").replaceChildren(el("div", { class: "band" }, explain(e)));
   }
 }
 setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+addEventListener("hashchange", () => { keyFromLink(); refresh(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
 refresh();
 </script>

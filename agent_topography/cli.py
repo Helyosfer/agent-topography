@@ -3,7 +3,7 @@
   topo init | setup | status | request | watch | lock | stop | resume | reclaim | doctor   (channel.py)
   topo guard  install | pre-commit | claude-hook | checksums                              (guard.py)
   topo worker --config topography.toml [--lane haiku] [--once] [--dry-run]                (api-worker.py)
-  topo ui     [--config topography.toml] [--port 8765]   the control panel in your browser    (ui_server.py)
+  topo ui     [--config topography.toml] [--port 8765] [--host <VPN address>]   the control panel (ui_server.py)
   topo mcp    [--config topography.toml]   the channel as MCP tools over stdio            (mcp_server.py)
 
 In a clone of the repo the same tools run as `python tools/channel.py …`; this wrapper only routes.

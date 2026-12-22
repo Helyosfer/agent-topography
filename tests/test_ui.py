@@ -1,6 +1,7 @@
 """The control panel's server: a real server on a free port, talked to over HTTP."""
 import http.client
 import json
+import os
 import threading
 
 import channel as ch
@@ -241,3 +242,64 @@ def test_a_malformed_body_is_a_readable_error(panel, raw):
 
 def test_it_listens_on_this_computer_only(panel):
     assert panel.server.server_address[0] == "127.0.0.1"
+
+
+# ── from another device ──
+
+KEY = "0123456789abcdef0123"
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "192.168.1.5", "10.77.0.2", "100.101.102.103"])
+def test_private_and_vpn_addresses_are_allowed(host):
+    assert ui_server.private_address(host) == host
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "8.8.8.8", "no such host"])
+def test_public_addresses_and_every_interface_at_once_are_refused(host):
+    with pytest.raises(ValueError):
+        ui_server.private_address(host)
+
+
+def test_the_server_never_opens_to_other_devices_without_a_key(env):
+    with pytest.raises(ValueError, match="key"):
+        ui_server.make_server(env.config, port=0, host="192.168.1.5")
+
+
+def test_with_a_key_nothing_but_the_empty_page_is_served_without_it(env, panels):
+    panel = panels(env, key=KEY)
+    rid = finish(env)
+    assert panel.get("/")[0] == 200
+    for headers in ({}, {"Authorization": "Bearer wrong"}, {"Authorization": KEY}, {"Authorization": "Bearer şşş".encode("utf-8")}):
+        assert panel.get("/api/state", **headers) == (401, {"error": "need_key"})
+        assert panel.get(f"/api/item?id={rid}", **headers)[0] == 401
+        assert panel.post("/api/stop", {}, **headers)[0] == 401
+    assert not (ch.channel_dir(env.c) / "STOP.txt").exists()
+
+
+def test_the_right_key_works_under_any_name_of_this_computer(env, panels):
+    panel = panels(env, key=KEY)
+    good = {"Authorization": f"Bearer {KEY}", "Host": "server.tailnet.ts.net:8765"}
+    assert panel.get("/api/state", **good)[0] == 200
+    assert panel.post("/api/stop", {}, Origin="http://server.tailnet.ts.net:8765", **good)[0] == 200
+    assert panel.post("/api/stop", {}, Origin="https://evil.example", **good)[0] == 403
+
+
+def test_the_key_is_kept_between_starts_and_can_be_replaced(tmp_path):
+    path = tmp_path / "config" / "ui-key"
+    first = ui_server.load_key(path)
+    assert len(first) >= 20 and ui_server.load_key(path) == first
+    assert ui_server.load_key(path, new=True) != first
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_only_the_user_can_read_the_key_file(tmp_path):
+    path = tmp_path / "ui-key"
+    ui_server.load_key(path)
+    assert path.stat().st_mode & 0o077 == 0
+
+
+def test_a_damaged_key_file_is_refused_not_trusted(tmp_path):
+    path = tmp_path / "ui-key"
+    path.write_text("\n")
+    with pytest.raises(ValueError, match="new-key"):
+        ui_server.load_key(path)

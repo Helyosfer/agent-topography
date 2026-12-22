@@ -3,22 +3,28 @@
 
   topo ui [--config topography.toml] [--port 8765] [--no-browser]       (installed)
   python tools/ui_server.py [--config …]                                (from a clone)
+  topo ui --host 100.101.102.103        also from your phone, over a VPN such as Tailscale or WireGuard
 
 Shows what waits for you (stalled lanes, results nobody reviewed), every lane's work and the log. Its buttons
 do what channel.py does, on the same files, under the name "User" in the log: accept a result or ask for a
 fix, open a request, stop and resume, take back a stalled lane's work. It keeps no state of its own.
 
 It listens on this computer only, and answers only its own page: other websites open in the same browser
-can neither read the channel nor press its buttons. Python 3.11+ standard library only.
+can neither read the channel nor press its buttons. With --host it listens on that one address instead and
+asks for a key, kept in ~/.config/agent-topography/ui-key; public addresses are refused, because the panel
+gives agents work and speaks plain HTTP: the VPN does the encrypting. Python 3.11+ standard library only.
 """
 from __future__ import annotations
 
 import argparse
+import hmac
+import ipaddress
 import json
 import os
 import pathlib
 import re
 import secrets
+import socket
 import sys
 import threading
 import types
@@ -38,6 +44,7 @@ LOG_LINES = 40
 MAX_BODY = 200_000
 LOG_LINE = re.compile(r"- (\d{4}-\d\d-\d\d \d\d:\d\d) · (.*)")
 LOCAL_NAMES = {"127.0.0.1", "localhost"}
+KEY_FILE = pathlib.Path("~/.config/agent-topography/ui-key")
 
 
 class Refused(Exception):
@@ -276,7 +283,13 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(status, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
     def check_caller(self) -> None:
-        """Only the panel's own page. The Host check stops a website that points its own name at this computer."""
+        """Whoever has the key, if there is one. Without a key only this computer can connect, and the Host
+        check stops a website that points its own name at it."""
+        if self.server.key:
+            given = self.headers.get("Authorization", "").encode("utf-8", "replace")
+            if not hmac.compare_digest(given, f"Bearer {self.server.key}".encode()):
+                raise Refused(401, "need_key")
+            return
         name = urllib.parse.urlsplit(f"//{self.headers.get('Host', '')}").hostname
         if name not in LOCAL_NAMES:
             raise Refused(403, "wrong_address")
@@ -300,8 +313,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         def go():
-            self.check_caller()
             url = urllib.parse.urlsplit(self.path)
+            if not (self.server.key and url.path == "/"):   # the page itself holds nothing; it asks for the key
+                self.check_caller()
             if url.path == "/":
                 nonce = secrets.token_urlsafe(16)
                 page = PAGE.read_text(encoding="utf-8").replace("{{nonce}}", nonce).encode("utf-8")
@@ -340,14 +354,44 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = os.name != "nt"   # on Windows it would let two panels share one port
 
-    def __init__(self, address, config: pathlib.Path):
+    def __init__(self, address, config: pathlib.Path, key: str | None):
         super().__init__(address, Handler)
-        self.config = config
+        self.config, self.key = config, key
         self.writing = threading.Lock()   # one change at a time: IDs and the queue limit are check-then-write
 
 
-def make_server(config: pathlib.Path, port: int = 8765) -> Server:
-    return Server(("127.0.0.1", port), pathlib.Path(config))
+def private_address(host: str) -> str:
+    """The IPv4 address to listen on. Only this computer, a home network or a VPN: never the open internet."""
+    try:
+        address = ipaddress.ip_address(socket.gethostbyname(host))
+    except (OSError, UnicodeError) as e:
+        raise ValueError(f"{host} is not an address of this computer") from e
+    if address.is_unspecified or address.is_global or address.is_multicast:
+        raise ValueError(f"{host} would open the panel to the internet or to every network at once. Give this "
+                         "computer's VPN address, for example: --host $(tailscale ip -4)")
+    return str(address)
+
+
+def load_key(path: pathlib.Path, new: bool = False) -> str:
+    """The panel's key; made on first use, in a file only this user can read."""
+    path = path.expanduser()
+    if new:
+        path.unlink(missing_ok=True)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="ascii") as f:
+            f.write(secrets.token_hex(10) + "\n")
+    key = ch.read(path).strip()
+    if not re.fullmatch(r"[0-9a-f]{20,}", key):
+        raise ValueError(f"{path} holds no usable key. Make a new one with --new-key")
+    return key
+
+
+def make_server(config: pathlib.Path, port: int = 8765, host: str = "127.0.0.1", key: str | None = None) -> Server:
+    address = private_address(host)
+    if not key and not ipaddress.ip_address(address).is_loopback:
+        raise ValueError("other devices may connect only with a key")
+    return Server((address, port), pathlib.Path(config), key)
 
 
 def has_desktop() -> bool:
@@ -360,6 +404,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(prog="topo ui", description="The channel as a control panel in your browser.")
     ap.add_argument("--config", type=pathlib.Path, default=ch.DEFAULT_CONFIG, help="topography.toml")
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--host", default="127.0.0.1", help="this computer's VPN address, to open the panel from other "
+                    "devices with a key (default: this computer only)")
+    ap.add_argument("--new-key", action="store_true", help="with --host: replace the key; devices with the old one are out")
     ap.add_argument("--no-browser", action="store_true", help="only print the address")
     a = ap.parse_args()
     config = a.config.expanduser().resolve()
@@ -369,12 +416,27 @@ def main() -> int:
         print(f"topo ui: {e}", file=sys.stderr)
         return 3
     try:
-        server = make_server(config, a.port)
-    except OSError as e:
-        print(f"topo ui: port {a.port} is not free ({e.strerror}). Pick another: --port {a.port + 1}", file=sys.stderr)
+        remote = not ipaddress.ip_address(private_address(a.host)).is_loopback
+        if a.new_key and not remote:
+            raise ValueError("--new-key goes with --host: on this computer alone the panel needs no key")
+        key = load_key(KEY_FILE, a.new_key) if remote else None
+        server = make_server(config, a.port, a.host, key)
+    except ValueError as e:
+        print(f"topo ui: {e}", file=sys.stderr)
         return 1
-    url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"Control panel: {url}\nOnly this computer can open it. Ctrl+C stops it.", flush=True)
+    except OSError as e:
+        print(f"topo ui: can't listen on {a.host}, port {a.port} ({e.strerror}). If the port is taken, pick another: "
+              f"--port {a.port + 1}", file=sys.stderr)
+        return 1
+    url = f"http://{a.host}:{server.server_address[1]}/"
+    if key and sys.stdout.isatty():
+        print(f"Control panel: {url}#key={key}\nOpen this link once on each device; it holds the key, so don't share it.")
+    elif key:   # a service's output ends up in a log: keep the key out of it
+        print(f"Control panel: {url}\nThe key it asks for is in {KEY_FILE.expanduser()}")
+    else:
+        print(f"Control panel: {url}\nOnly this computer can open it.")
+    print("Ctrl+C stops it.", flush=True)
+    url += f"#key={key}" if key else ""
     if has_desktop() and not a.no_browser:
         webbrowser.open(url)
     try:

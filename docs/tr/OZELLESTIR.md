@@ -375,6 +375,19 @@ topo ui --port 9000 --no-browser            # başka port; yalnız adresi yazar
 
 Panel yalnız bu bilgisayarı dinler ve aynı tarayıcıda açık başka sitelerden gelen istekleri reddeder. Ajan başlatmaz, ayar düzenlemez.
 
+**Telefondan ya da başka bilgisayardan.** İki cihazı da bir VPN'e (Tailscale, WireGuard) al ve panele bu bilgisayarın VPN adresini ver:
+
+```bash
+topo ui --host $(tailscale ip -4)           # anahtarlı bir bağlantı yazar: her cihazda bir kez aç
+topo ui --host $(tailscale ip -4) --new-key # cihaz mı kayboldu? anahtarı değiştirir, eskisi geçmez
+```
+
+- Anahtar ilk kullanımda üretilir ve yalnız senin okuyabildiğin `~/.config/agent-topography/ui-key` dosyasında durur. Ona sahip olan ajanlarına iş verebilir; bağlantıyı parola gibi sakla.
+- Panel düz HTTP konuşur, şifrelemeyi VPN yapar. Herkese açık adresleri ve `0.0.0.0`'ı reddeder. Ev ağı adresi de çalışır, ama orada anahtar ağdan şifresiz geçer.
+- Makinede güvenlik duvarı varsa portu yalnız VPN arayüzünde aç, örneğin `sudo ufw allow in on tailscale0 to any port 8765 proto tcp`.
+- VPN yoksa SSH tüneli anahtar ve `--host` istemez: `ssh -L 8765:127.0.0.1:8765 <sunucu>`, sonra `http://127.0.0.1:8765/` adresini aç.
+- Servis olarak çalışınca anahtarı çıktısına yazmaz, yalnız dosyanın yerini söyler.
+
 ---
 
 ## MCP sunucusu
