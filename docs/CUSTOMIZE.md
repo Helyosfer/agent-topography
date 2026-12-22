@@ -304,7 +304,8 @@ It has two parts:
 
 **The simple panel** (`/`) is a conversation with Codex, Claude or Antigravity, like their own apps.
 
-- Choose the agent and model when you start a conversation, and the **thinking effort with every message** (low to highest). The conversation goes on with the new effort. Higher is slower and uses up your quota faster.
+- **Several agents can share a conversation.** Each message goes to the agent you pick: let Codex write, Claude review, Codex answer. An agent that joins or comes back is first told what was said since it last spoke (shortened if long) and which files changed; other agents' words reach it marked as information, not instructions. Its model is chosen when it joins.
+- Choose the **thinking effort with every message** (low to highest). The conversation goes on with the new effort. Higher is slower and uses up your quota faster.
 - You see what the agent runs and changes while it works, and can stop it. Only one agent works in the folder at a time.
 - It runs the `codex`, `claude` and `agy` (Antigravity) commands installed on this computer, with your own sign-in. For `agy` over SSH, sign in once with `agy login --no-browser`. API keys in the environment are not passed on.
 - **An agent started here changes files only in the project folder** (`repo`), and does not commit:
