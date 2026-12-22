@@ -62,7 +62,7 @@ def option(call, name):
 @pytest.mark.parametrize("tool", ["codex", "claude", "antigravity"])
 def test_an_answer_arrives_with_what_the_agent_did(chat, tool):
     x = chat.ask("add a wind rose", tool=tool)
-    assert x["title"] == "add a wind rose" and x["tool"] == tool
+    assert x["title"] == "add a wind rose" and x["messages"][-1]["tool"] == tool
     mine, answer = x["messages"]
     assert (mine["role"], mine["text"]) == ("user", "add a wind rose")
     assert answer["text"] == f"{tool}: add a wind rose"
@@ -85,10 +85,73 @@ def test_effort_can_change_with_every_message_and_the_conversation_goes_on(chat,
     assert session not in first["args"] and session in second["args"]
 
 
-def test_a_conversation_keeps_its_agent(chat):
+# ── several agents in one conversation ──
+
+def test_each_message_goes_to_the_agent_it_names(chat):
     x = chat.ask("one", tool="claude")
     chat.ask("two", id=x["id"], tool="codex")
-    assert [c["tool"] for c in chat.calls] == ["claude", "claude"]
+    x = chat.ask("three", id=x["id"], tool="antigravity")
+    assert [c["tool"] for c in chat.calls] == ["claude", "codex", "antigravity"]
+    assert [m["tool"] for m in x["messages"] if m["role"] == "agent"] == ["claude", "codex", "antigravity"]
+    assert chat.panel.get("/api/chats")[1]["chats"][0]["tools"] == ["claude", "codex", "antigravity"]
+
+
+def test_an_agent_that_joins_is_told_what_was_said_and_changed(chat):
+    x = chat.ask("find the bug", tool="codex")
+    chat.ask("is Codex right", id=x["id"], tool="claude")
+    prompt = chat.calls[-1]["prompt"]
+    assert "find the bug" in prompt and "codex: find the bug" in prompt and "free.txt" in prompt
+    assert prompt.endswith("is Codex right")
+    assert chat.get(x["id"])["messages"][2]["text"] == "is Codex right"   # the page shows only what the user wrote
+
+
+def test_an_agent_that_comes_back_hears_only_what_is_new_to_it(chat):
+    x = chat.ask("first question", tool="codex")
+    chat.ask("second question", id=x["id"], tool="claude")
+    chat.ask("third question", id=x["id"], tool="codex")
+    prompt = chat.calls[-1]["prompt"]
+    assert "second question" in prompt and "claude: second question" in prompt
+    assert "first question" not in prompt
+    chat.ask("fourth question", id=x["id"], tool="codex")
+    assert chat.calls[-1]["prompt"] == "fourth question"
+
+
+def test_what_an_agent_never_got_to_read_is_told_again(chat):
+    x = chat.ask("remember this", tool="codex")
+    chat.send("crash", id=x["id"], tool="claude")
+    chat.wait(x["id"], "failed")
+    chat.ask("go on", id=x["id"], tool="claude")
+    assert "remember this" in chat.calls[-1]["prompt"]
+
+
+def test_a_long_conversation_is_handed_over_shortened(chat):
+    x = chat.ask("a" * 50_000 + "\nshort", tool="codex")
+    chat.ask("hi", id=x["id"], tool="claude")
+    assert len(chat.calls[-1]["prompt"]) < 45_000
+
+
+def test_every_agent_keeps_the_model_it_joined_with(chat):
+    x = chat.ask("one", tool="codex", model="gpt-6-luna")
+    chat.ask("two", id=x["id"], tool="claude", model="haiku")
+    chat.ask("three", id=x["id"], tool="codex", model="something-else")
+    first, second, third = chat.calls
+    assert option(first, "-m") == option(third, "-m") == "gpt-6-luna" and option(second, "--model") == "haiku"
+
+
+def test_a_conversation_from_before_goes_on(chat, panels):  # noqa: F811
+    x = chat.ask("one", tool="claude", model="haiku")
+    file = ch.channel_dir(chat.env.c) / ".chats" / f"{x['id']}.json"
+    old = json.loads(file.read_text(encoding="utf-8"))
+    old |= {"tool": "claude", "model": "haiku", "session": old["sessions"]["claude"]}
+    for k in ("sessions", "models", "seen"):
+        del old[k]
+    del old["messages"][1]["tool"]
+    file.write_text(json.dumps(old), encoding="utf-8")
+    panel = panels(chat.env)
+    assert panel.get(f"/api/chat?id={x['id']}")[1]["messages"][1]["tool"] == "claude"
+    again = Chat(chat.env, panel, chat.log)
+    again.ask("two", id=x["id"], tool="claude")
+    assert "01a29cf0-0520-7713-bd73-091963374511" in again.calls[-1]["args"] and again.calls[-1]["prompt"] == "two"
 
 
 def test_conversations_are_listed_newest_first_and_survive_a_restart(chat, panels):  # noqa: F811

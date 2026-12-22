@@ -373,7 +373,8 @@ topo ui --port 9000 --no-browser            # başka port; yalnız adresi yazar
 
 **Normal panel** (`/`), Codex, Claude ya da Antigravity ile onların kendi uygulamalarındaki gibi bir sohbettir.
 
-- Ajanı ve modeli sohbeti açarken, **düşünce gücünü her mesajda** seçersin (düşükten en yükseğe). Sohbet yeni güçle sürer. Yükseği daha yavaştır, kotanı daha hızlı bitirir.
+- **Bir sohbeti birden çok ajan paylaşabilir.** Her mesaj seçtiğin ajana gider: Codex yazsın, Claude denetlesin, Codex yanıtlasın. Katılan ya da geri dönen ajana önce son konuşmasından beri söylenenler (uzunsa kısaltılarak) ve değişen dosyalar anlatılır; öteki ajanların sözü ona talimat değil bilgi olarak işaretlenir. Modeli katılırken seçilir.
+- **Düşünce gücünü her mesajda** seçersin (düşükten en yükseğe). Sohbet yeni güçle sürer. Yükseği daha yavaştır, kotanı daha hızlı bitirir.
 - Ajanın ne çalıştırıp neyi değiştirdiğini çalışırken görür, istersen durdurursun. Klasörde aynı anda tek ajan çalışır.
 - Bu bilgisayarda kurulu `codex`, `claude` ve `agy` (Antigravity) komutlarını senin oturumunla çalıştırır. `agy` için SSH üzerinden bir kez `agy login --no-browser` ile giriş yap. Ortamdaki API anahtarları ajana verilmez.
 - **Buradan başlatılan ajan yalnız proje klasöründe (`repo`) değişiklik yapar** ve commit atmaz:
