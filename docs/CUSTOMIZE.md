@@ -122,7 +122,7 @@ Config keys are English in every language. Only the value of `language` changes 
 | `placeholder_email` | `"agent@example.org"` | For APIs that ask for an email; your personal address never goes out |
 | `test_command` | `""` | The full test suite; implementers run it for every change, and the incoming coordinator session reruns it |
 | `red_lines` | `[]` | Your project's own prohibitions; added to every instruction file |
-| `protected_files` | `[]` | Files no agent may change. Relative paths are taken from `repo` (and the coordinator's `worktree`); absolute paths work too. Checked by SHA256 in every task and refused by `guard.py` |
+| `protected_files` | `[]` | Files or whole folders no agent may change. Relative paths are taken from `repo` (and the coordinator's `worktree`); absolute paths work too. Checked by SHA256 in every task and refused by `guard.py` |
 
 ### `[rules.lock]`
 
@@ -148,6 +148,7 @@ One block per lane.
 | `poll_minutes` | `5` | How often the agent checks an empty queue |
 | `extra_rules` | `[]` | Rules for this lane only |
 | `budget_usd` | `20` | `script` only: the spending cap in dollars |
+| `price_usd` | | `script` only: `[input, output]` in $ per 1M tokens, for a model `api-worker.py` has no price for |
 | `stop_with` | | Another lane's name. This lane stops when that lane's heartbeat says `limit` or `stopped` and it has nothing whose prerequisite holds (a shared quota pool or work chain). The rule is generated into its instructions |
 
 ---
@@ -254,23 +255,25 @@ python tools/channel.py doctor                                  # check the setu
 
 The instruction files tell agents the rules. [`tools/guard.py`](../tools/guard.py) stops the most common slips even when an agent forgets them. The reasons are in [`FIELD-NOTES.md`](FIELD-NOTES.md#1-rules-only-a-machine-keeps).
 
-**Git pre-commit hook (every agent, any tool).** Refuses a commit that touches a file in `protected_files`.
+**Git pre-commit hook (every agent, any tool).** Refuses a commit that changes, moves or deletes anything in `protected_files`.
 
 ```bash
 python tools/guard.py install                    # repo + the coordinator's worktree
 python tools/guard.py install --repo ~/other-checkout   # extra repositories or worktrees
 ```
 
-`install` never overwrites an existing `pre-commit` hook; it prints the line to add to it instead (and exits 1). The hook calls `guard.py` and your config by absolute path, so if you move either one, delete the hook and run `install` again.
+`install` never overwrites an existing `pre-commit` hook, and writes nothing if the repo uses its own `core.hooksPath` (Husky, for example); it prints the line to add instead (and exits 1). The hook calls `guard.py` and your config by absolute path, so if you move either one, delete the hook and run `install` again.
 
 **Claude Code hook.** A `PreToolUse` hook that blocks:
 
-- `git add -A`, `git add --all`, `git add .` (stage explicit paths only)
-- `git push --force` / `-f` / `--force-with-lease`
-- `git commit --no-verify` (it would skip the pre-commit hook)
+- `git add -A`, `git add --all`, `git add .`, `git add -u` without paths, `git commit -a` (explicit paths only)
+- `git push --force` / `-f` / `--force-with-lease` / `--mirror` / `+branch`
+- `git commit --no-verify` / `-n` / `-c core.hooksPath=…` (it would skip the pre-commit hook)
 - setting `ANTHROPIC_API_KEY`
-- writing to a protected file
+- writing, moving or deleting a protected file (edits, redirects, `rm`, `mv`, `cp`, `tee`, `sed -i`)
 - writing into the channel while the STOP switch is on
+
+It reads commands word by word, so `git -C repo push --force` is caught and a commit message that only mentions `git add -A` is not. It stops slips, not determination: a script that writes a protected file gets past it, and the git hook then refuses the commit.
 
 Print the settings block and merge it into the coordinator's `.claude/settings.json` (project) or `~/.claude/settings.json` (user):
 
@@ -333,7 +336,8 @@ python tools/api-worker.py --config topography.toml             # standing loop 
 - With several `script` lanes, pick one with `--lane <lane>`; otherwise it takes the first.
 - On Windows, `tools/start-worker.ps1 -Config .\topography.toml [-Lane haiku]` starts it in a hidden window and does nothing if one is already running for that lane.
 - The worker takes its channel, language, model, budget and allowed roots from the config. Attachments (`- Attach: <path>` lines) are read only from under `repo`, `channel` and the coordinator's `worktree`, up to about 300k characters per request.
-- Spending is recorded in the lane's `budget.json` from every call's actual usage. At `budget_usd` it takes no new request and writes `limit budget` to its heartbeat. The price constants are at the top of `api-worker.py`; check them against your model's current price list.
+- Spending is recorded in the lane's `budget.json` from every call's actual usage. At `budget_usd` it takes no new request and writes `limit budget` to its heartbeat. Prices per model are at the top of `api-worker.py`; check them against the current price list. For any other model set `price_usd = [input, output]` ($ per 1M tokens) on the lane: without a price the worker refuses to start, because the cap could not work.
+- It takes requests like any lane: urgent first, then oldest, and only once the prerequisite is `DONE`. Its result's first line carries the status the model reported (`PARTIAL` if it reported none).
 - It honors the STOP switch: while `STOP.txt` exists it takes nothing new and its heartbeat says `stopped · STOP`. To stop it for good, end the process.
 - Without a config file it also runs from flags or environment variables (`--channel` / `CHANNEL_DIR`, `--lane` / `WORKER_LANE`, `--language` / `WORKER_LANGUAGE`, `--allow` / `WORKER_ALLOWED_ROOTS`, `--model` / `WORKER_MODEL`, `--budget` / `WORKER_BUDGET_USD`, `--project` / `WORKER_PROJECT`). Precedence: command line > config file > environment > default.
 

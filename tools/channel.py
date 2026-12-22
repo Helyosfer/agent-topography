@@ -33,13 +33,16 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import glob
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import time
 import tomllib
+import unicodedata
 
 HERE = pathlib.Path(__file__).resolve().parent
 # Two layouts: a clone of the repo (tools/channel.py, templates/ next to tools/) or the installed
@@ -59,7 +62,6 @@ LANGUAGES = ("en", "tr")
 def tool_command(tool: str) -> str:
     """How generated documents tell agents to run a tool: `topo …` when installed, else the script path."""
     if PACKAGED:
-        import shutil
         sub = "" if tool == "channel" else f" {tool}"
         found = shutil.which("topo")
         own_bin = pathlib.Path(sys.executable).resolve().parent
@@ -72,7 +74,8 @@ def tool_command(tool: str) -> str:
         exe = pathlib.Path(sys.executable).as_posix()
         return f"{exe} -m agent_topography" + ("" if tool == "channel" else f" {tool}")
     script = {"channel": "channel.py", "guard": "guard.py", "worker": "api-worker.py"}[tool]
-    return f"python {(ROOT / 'tools' / script).as_posix()}"
+    python = "python" if shutil.which("python") or not shutil.which("python3") else "python3"
+    return f"{python} {(ROOT / 'tools' / script).as_posix()}"
 
 # Channel vocabulary per language. Folder and file names are part of the protocol:
 # every tool (channel.py, api-worker.py) reads them from here.
@@ -134,8 +137,19 @@ NAMES = {
         "priority": {"normal": "normal", "urgent": "acil"},
     },
 }
+# Words the protocol writes into files, per channel language (statuses, heartbeats, request lines).
+WORDS = {
+    "en": {"result": "RESULT", "DONE": "DONE", "PARTIAL": "PARTIAL", "STOPPED": "STOPPED",
+           "ACCEPT": "ACCEPT", "FIX": "FIX", "working": "working", "idle": "idle", "waiting": "waiting",
+           "stopped": "stopped · STOP", "prereq": "Prerequisite", "priority": "Priority", "urgent": "urgent"},
+    "tr": {"result": "SONUÇ", "DONE": "BİTTİ", "PARTIAL": "KISMEN", "STOPPED": "DURDU",
+           "ACCEPT": "KABUL", "FIX": "DÜZELT", "working": "isleniyor", "idle": "bos", "waiting": "bekliyor",
+           "stopped": "durdu · DUR", "prereq": "Ön koşul", "priority": "Öncelik", "urgent": "acil"},
+}
+NO_PREREQ = {"none", "yok", "-", ""}
 # Heartbeats that never count as "stalled": quota window, not started, deliberately stopped (both languages).
 QUIET_HEARTBEAT = re.compile(r"limit|not started|henuz|stopped|durdu", re.I)
+REQUEST_ID = re.compile(r"\b\d{8}-\d{4}-\S+")
 
 
 # ─────────────────────────────── config ──────────────────────────────
@@ -421,6 +435,81 @@ def read(p: pathlib.Path) -> str:
         return ""
 
 
+def is_quiet(heartbeat: str) -> bool:
+    """True if the lane says it is deliberately not working. A request ID in the line doesn't count:
+    '…-fix-rate-limit working' is a lane at work."""
+    return bool(QUIET_HEARTBEAT.search(REQUEST_ID.sub("", heartbeat)))
+
+
+def slug(name: str) -> str:
+    """An agent's name as the sender part of a request ID: 'Claude Code' → 'claude-code'."""
+    plain = unicodedata.normalize("NFKD", name.replace("ı", "i").replace("İ", "i")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or "agent"
+
+
+def id_exists(root: pathlib.Path, rid: str) -> bool:
+    """Is there a request or a result with exactly this ID, in any lane or in coordinator/taken/?"""
+    return any(next(root.glob(f"*/*/{glob.escape(rid)}{end}"), None)
+               for end in (".md", *(n["result_suffix"] for n in NAMES.values())))
+
+
+def id_matches(root: pathlib.Path, rid: str, wanted) -> bool:
+    """Is `rid` one of the wanted IDs? A prefix is enough, unless it is itself a full ID:
+    '…-fix-login' then means that request, not '…-fix-login-2'."""
+    return any(rid == w or (rid.startswith(w) and not id_exists(root, w)) for w in wanted)
+
+
+def result_id(c: dict, p: pathlib.Path) -> str:
+    return p.name.removesuffix(N(c)["result_suffix"])
+
+
+def result_status(p: pathlib.Path) -> str:
+    """DONE / PARTIAL / STOPPED (in the channel's language) from a result's first line."""
+    m = re.search(r"·\s*(\S+)", (read(p).splitlines() or [""])[0])
+    return m.group(1) if m else ""
+
+
+def request_field(text: str, label: str) -> str:
+    m = re.search(rf"{re.escape(label)}:[ \t]*([^\n]*?)(?:\s{{3}}-|\n|$)", text)
+    return m.group(1).strip() if m else ""
+
+
+def prerequisite_holds(root: pathlib.Path, language: str, text: str) -> tuple[bool, str]:
+    """(holds, prerequisite ID): a request may start once its prerequisite has a DONE result in any lane."""
+    value = request_field(text, WORDS[language]["prereq"])
+    if value.lower() in NO_PREREQ:
+        return True, ""
+    rid = value.split()[0].strip("`\"'")
+    results = root.glob(f"*/{NAMES[language]['results']}/{glob.escape(rid)}{NAMES[language]['result_suffix']}")
+    return any(result_status(p).upper().startswith(WORDS[language]["DONE"]) for p in results), rid
+
+
+def next_request(root: pathlib.Path, language: str, lane: str) -> tuple[pathlib.Path | None, list[str]]:
+    """The request a lane should take next (urgent first, then oldest, prerequisite met), and the
+    prerequisites that hold back the ones before it."""
+    w = WORDS[language]
+    waiting_on = []
+    queue = [(p, read(p)) for p in (root / lane / NAMES[language]["inbox"]).glob("*.md")]
+    for p, text in sorted(queue, key=lambda q: (request_field(q[1], w["priority"]).lower() != w["urgent"], q[0].name)):
+        holds, prereq = prerequisite_holds(root, language, text)
+        if holds:
+            return p, waiting_on
+        waiting_on.append(prereq)
+    return None, waiting_on
+
+
+def hooks_dir(repo: pathlib.Path) -> tuple[pathlib.Path | None, bool]:
+    """(the folder git runs this repository's hooks from, is it a custom core.hooksPath); None if not a repo."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    try:
+        path = git("rev-parse", "--git-path", "hooks")
+        custom = git("config", "core.hooksPath").returncode == 0
+    except OSError:
+        return None, False
+    return (None if path.returncode else (repo / path.stdout.strip()).resolve()), custom
+
+
 def append_log(c: dict, line: str) -> None:
     with open(channel_dir(c) / N(c)["log"], "a", encoding="utf-8") as f:
         f.write(f"- {now()} · {line}\n")
@@ -432,10 +521,28 @@ def processes() -> list[str]:
             out = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True,
                                  errors="replace", check=True).stdout
             return [line.split('","')[0].strip('"') for line in out.splitlines() if line]
+        if pathlib.Path("/proc/self/comm").exists():
+            return linux_processes()
         out = subprocess.run(["ps", "-A", "-o", "comm="], capture_output=True, text=True, check=True).stdout
         return [pathlib.Path(s.strip()).name for s in out.splitlines() if s.strip()]
     except (OSError, subprocess.CalledProcessError):
         return []
+
+
+def linux_processes() -> list[str]:
+    """Process names from /proc. The kernel cuts them at 15 characters ('UnrealEditor-Cm'), so a name
+    of that length is completed from the command line."""
+    names = []
+    for d in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            name = (d / "comm").read_text(errors="replace").rstrip("\n")
+            if len(name) == 15:
+                args = (d / "cmdline").read_bytes().decode(errors="replace").split("\0")
+                name = next((b for b in (a.rsplit("/", 1)[-1] for a in args) if b.startswith(name)), name)
+            names.append(name)
+        except OSError:   # the process ended meanwhile
+            continue
+    return names
 
 
 def count(d: pathlib.Path) -> int:
@@ -501,7 +608,7 @@ def cmd_status(c: dict, args) -> int:
         if hb.exists():
             mins = int((time.time() - hb.stat().st_mtime) // 60)
             text = (read(hb).strip().splitlines() or [""])[0]
-            stalled = mins > limit and (q("inbox") + q("working")) and not QUIET_HEARTBEAT.search(text)
+            stalled = mins > limit and (q("inbox") + q("working")) and not is_quiet(text)
             age = f"{mins} min{' ⚠' if stalled else ''}"
         else:
             age, text = "—", "(no heartbeat)"
@@ -513,6 +620,11 @@ def cmd_status(c: dict, args) -> int:
     return 0
 
 
+def require_channel(c: dict) -> None:
+    if not channel_dir(c).is_dir():
+        raise ValueError(f"No channel at {channel_dir(c)}  →  run: {tool_command('channel')} setup")
+
+
 def new_request(c: dict, lane: str, name: str, title: str, sender: str | None = None,
                 priority: str = "normal", after: str | None = None, force: bool = False,
                 sections: dict[int, str] | None = None) -> pathlib.Path:
@@ -521,6 +633,7 @@ def new_request(c: dict, lane: str, name: str, title: str, sender: str | None = 
     sections: optional bodies for the skeleton's `##` sections, by position (0 = goal, 1 = read first, …).
     """
     n = N(c)
+    require_channel(c)
     lanes = {a["lane"]: a for a in c["agent"]}
     if lane not in lanes:
         raise ValueError(f"Unknown lane: {lane} (lanes: {', '.join(lanes)})")
@@ -531,14 +644,14 @@ def new_request(c: dict, lane: str, name: str, title: str, sender: str | None = 
     if waiting >= cap and not force:
         raise ValueError(f"{lane} already has {waiting} waiting request(s) (limit {cap}). Use force to add anyway.")
     coord = c["coordinator"]["name"]
-    sender = sender or coord.lower()
+    sender = slug(sender or coord)
     base = f"{dt.datetime.now():%Y%m%d-%H%M}-{sender}-{name}"
     rid, i = base, 2
-    while any((lane_dir(c, lane, s) / f"{rid}.md").exists() for s in ("inbox", "working", "archive")):
+    while id_exists(channel_dir(c), rid):
         rid, i = f"{base}-{i}", i + 1
     agent = lanes[lane]["name"]
     text = n["request"].format(id=rid, title=title, sender=sender, agent=agent,
-                               cc=n["cc"].format(coordinator=coord) if sender != coord.lower() else "",
+                               cc=n["cc"].format(coordinator=coord) if sender != slug(coord) else "",
                                priority=n["priority"][priority], after=after or n["no_prereq"])
     if sections:
         head, *parts = re.split(r"(?m)^(?=## )", text)
@@ -573,7 +686,7 @@ def cmd_watch(c: dict, args) -> int:
     while time.time() < deadline:
         for l in lanes:
             for p in sorted(lane_dir(c, l, "results").glob(pattern)):
-                new = any(p.name.startswith(i) for i in args.id) if args.id else str(p) not in before
+                new = (id_matches(channel_dir(c), result_id(c, p), args.id) if args.id else str(p) not in before)
                 if new:
                     time.sleep(5)  # let the agent finish writing
                     print(f"RESULT [{l}] {p}")
@@ -582,7 +695,7 @@ def cmd_watch(c: dict, args) -> int:
             hb = lane_dir(c, l) / n["heartbeat"]
             waiting = count(lane_dir(c, l, "inbox")) + count(lane_dir(c, l, "working"))
             if hb.exists() and waiting and (time.time() - hb.stat().st_mtime) / 60 > limit \
-                    and not QUIET_HEARTBEAT.search(read(hb)):
+                    and not is_quiet(read(hb)):
                 print(f"NO HEARTBEAT [{l}]: last {dt.datetime.fromtimestamp(hb.stat().st_mtime):%Y-%m-%d %H:%M}; "
                       f"{waiting} request(s) waiting")
                 return 2
@@ -670,12 +783,11 @@ def cmd_reclaim(c: dict, args) -> int:
     dest = channel_dir(c) / n["coordinator"] / n["taken"]
     dest.mkdir(parents=True, exist_ok=True)
     moved = []
-    for sub in ("working", "inbox"):
-        for f in sorted(lane_dir(c, args.lane, sub).glob("*.md")):
-            if args.id and not any(f.name.startswith(i) for i in args.id):
-                continue
-            f.replace(dest / f.name)
-            moved.append(f.stem)
+    wanted = [f for sub in ("working", "inbox") for f in sorted(lane_dir(c, args.lane, sub).glob("*.md"))
+              if not args.id or id_matches(channel_dir(c), f.stem, args.id)]
+    for f in wanted:
+        f.replace(dest / f.name)
+        moved.append(f.stem)
     if not moved:
         print("Nothing to reclaim")
         return 0
@@ -719,8 +831,8 @@ def cmd_doctor(c: dict, args) -> int:
     for f in rules(c)["protected_files"]:
         q = (repo / f) if not pathlib.Path(f).is_absolute() else pathlib.Path(f)
         print((ok if q.exists() else warn) + f"protected file: {q}")
-    hook = repo / ".git" / "hooks" / "pre-commit"
-    guarded = hook.exists() and "guard.py" in read(hook)
+    hooks, _ = hooks_dir(repo)
+    guarded = bool(hooks) and "guard.py" in read(hooks / "pre-commit")
     print((ok if guarded else warn) + "guard pre-commit hook " +
           ("installed" if guarded else f"not installed  → {tool_command('guard')} install"))
     if (ch / N(c)["stop"]).exists():
@@ -881,6 +993,12 @@ def main() -> int:
     except ConfigError as e:
         print(e, file=sys.stderr)
         return 3
+    if args.command not in ("setup", "status", "doctor"):
+        try:
+            require_channel(c)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 1
     return {"setup": cmd_setup, "status": cmd_status, "request": cmd_request,
             "watch": cmd_watch, "lock": cmd_lock, "stop": cmd_stop, "resume": cmd_resume,
             "reclaim": cmd_reclaim, "doctor": cmd_doctor}[args.command](c, args)

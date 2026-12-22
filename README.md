@@ -82,7 +82,7 @@ codex mcp add topography -- topo mcp --config /path/to/topography.toml
 1. **Agents talk through files, not APIs.** One channel folder; one identical lane per agent (`inbox/ → working/ → results/ → archive/`), a heartbeat file and one shared append-only log. Any tool that can read and write files can join.
 2. **"DONE" is not enough.** Every agent checks its own work first (each acceptance criterion ✔/✘ with evidence, plus what it did *not* verify). The coordinator then inspects the evidence itself and writes `ACCEPT` or `FIX`. A correct `STOPPED` is a success.
 3. **Trust comes from gates, not approvals.** Agents don't wait for you, because what they may not do is written down (payments, logins, messages, irreversible steps), collisions are governed by rules (lock, worktrees, queue limit, explicit-path commits) and quota is managed (90% rule, `limit` heartbeats, API budget caps).
-4. **The rules that matter most are kept by a machine.** [`guard.py`](tools/guard.py) refuses `git add -A`, force-pushes, `--no-verify`, setting `ANTHROPIC_API_KEY` and changes to protected files, as a Claude Code hook and as a git pre-commit hook any agent hits.
+4. **The rules that matter most are kept by a machine.** [`guard.py`](tools/guard.py) refuses `git add -A`, `git commit -a`, force-pushes, `--no-verify`, setting `ANTHROPIC_API_KEY` and changes to protected files or folders, as a Claude Code hook and as a git pre-commit hook any agent hits.
 
 ## Day to day
 
@@ -121,6 +121,7 @@ codex mcp add topography -- topo mcp --config /path/to/topography.toml
 | [`tools/set-key.ps1`](tools/set-key.ps1), [`tools/start-worker.ps1`](tools/start-worker.ps1) | Hidden key entry and a singleton launcher (Windows) |
 | [`templates/en/`](templates/en), [`templates/tr/`](templates/tr) | Everything `setup` generates; edit to change the wording |
 | [`pyproject.toml`](pyproject.toml), [`agent_topography/`](agent_topography) | The installable package: the `topo` command wraps the tools above |
+| [`tests/`](tests) | `python -m pytest` (needs `pip install pytest mcp`); CI runs it on Linux, Windows and macOS |
 | [`docs/`](docs) | [Topography](docs/TOPOGRAPHY.md) · [Protocol](docs/PROTOCOL.md) · [Customize](docs/CUSTOMIZE.md) · [Field notes](docs/FIELD-NOTES.md) · [Setup by an AI agent](docs/AI-SETUP.md) · [Turkish](docs/tr) |
 | [`manifest/`](manifest) | The MCP servers, plugins and skills this setup uses |
 | [`CHANGELOG.md`](CHANGELOG.md) | What changed in each version |

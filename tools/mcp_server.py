@@ -17,9 +17,9 @@ import argparse
 import asyncio
 import contextlib
 import functools
+import inspect
 import io
 import pathlib
-import re
 import sys
 import time
 import types
@@ -28,16 +28,6 @@ from typing import Annotated, Literal
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import channel as ch  # noqa: E402
 
-# Words the protocol writes into files, per channel language (statuses, heartbeats, request lines).
-WORDS = {
-    "en": {"result": "RESULT", "DONE": "DONE", "PARTIAL": "PARTIAL", "STOPPED": "STOPPED",
-           "ACCEPT": "ACCEPT", "FIX": "FIX", "working": "working", "idle": "idle", "waiting": "waiting",
-           "stopped": "stopped · STOP", "prereq": "Prerequisite", "priority": "Priority", "urgent": "urgent"},
-    "tr": {"result": "SONUÇ", "DONE": "BİTTİ", "PARTIAL": "KISMEN", "STOPPED": "DURDU",
-           "ACCEPT": "KABUL", "FIX": "DÜZELT", "working": "isleniyor", "idle": "bos", "waiting": "bekliyor",
-           "stopped": "durdu · DUR", "prereq": "Ön koşul", "priority": "Öncelik", "urgent": "acil"},
-}
-NO_PREREQ = {"none", "yok", "-", ""}
 REQUEST_SECTIONS = ("goal", "read_first", "steps", "acceptance", "invariants", "limits", "do_not_touch")
 MAX_TEXT = 40_000
 
@@ -54,7 +44,7 @@ def cfg() -> dict:
 
 
 def W(c: dict) -> dict:
-    return WORDS[ch.lang(c)]
+    return ch.WORDS[ch.lang(c)]
 
 
 def lanes_of(c: dict) -> dict:
@@ -87,14 +77,10 @@ def first_line(p: pathlib.Path) -> str:
     return (ch.read(p).splitlines() or [""])[0].lstrip("# ").strip()
 
 
-def result_status(c: dict, p: pathlib.Path) -> str:
-    """DONE / PARTIAL / STOPPED (in the channel's language) from a result's first line."""
-    m = re.search(r"·\s*(\S+)", (ch.read(p).splitlines() or [""])[0])
-    return m.group(1) if m else ""
-
-
-def capture(fn, c: dict, **kw) -> dict:
+def capture(fn, c: dict, needs_channel: bool = True, **kw) -> dict:
     """Run one of channel.py's cmd_* functions and return its printed output (stdout stays clean for MCP)."""
+    if needs_channel:
+        ch.require_channel(c)
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         code = fn(c, types.SimpleNamespace(**kw))
@@ -109,40 +95,19 @@ def folder_dir(c: dict, lane: str | None, folder: str) -> pathlib.Path:
 
 
 def find(c: dict, rid: str) -> list[tuple[str, str, pathlib.Path]]:
-    """Every file whose name starts with the id: (lane, folder, path); results first."""
+    """Every file with this id, or with this prefix if it is no full id: (lane, folder, path); results first."""
+    root, suffix = ch.channel_dir(c), ch.N(c)["result_suffix"]
+    places = [(lane, folder) for lane in lanes_of(c) for folder in ("results", "working", "inbox", "archive")]
     out = []
-    suffix = ch.N(c)["result_suffix"]
-    for lane in lanes_of(c):
-        for folder in ("results", "working", "inbox", "archive"):
-            d = ch.lane_dir(c, lane, folder)
-            for p in sorted(d.glob(f"{rid}*")):
-                if folder == "results" and not p.name.endswith(suffix):
-                    continue
+    for lane, folder in [*places, ("coordinator", "taken")]:
+        for p in sorted(folder_dir(c, lane, folder).glob(f"*{suffix}" if folder == "results" else "*.md")):
+            if ch.id_matches(root, ch.result_id(c, p) if folder == "results" else p.stem, [rid]):
                 out.append((lane, folder, p))
-    for p in sorted(folder_dir(c, None, "taken").glob(f"{rid}*.md")):
-        out.append(("coordinator", "taken", p))
     return out
 
 
 def heartbeat(c: dict, lane: str, text: str) -> None:
     (ch.lane_dir(c, lane) / ch.N(c)["heartbeat"]).write_text(f"{ch.now()} {text}\n", encoding="utf-8")
-
-
-def request_field(text: str, label: str) -> str:
-    m = re.search(rf"{re.escape(label)}:\s*([^\n]*?)(?:\s{{3}}-|\n|$)", text)
-    return m.group(1).strip() if m else ""
-
-
-def prerequisite_holds(c: dict, text: str) -> tuple[bool, str]:
-    value = request_field(text, W(c)["prereq"])
-    if value.lower() in NO_PREREQ:
-        return True, ""
-    rid = value.split()[0]
-    done = W(c)["DONE"]
-    for lane, folder, p in find(c, rid):
-        if folder == "results" and result_status(c, p).upper().startswith(done):
-            return True, rid
-    return False, rid
 
 
 def bullets(items: list[str] | None, numbered: bool = False) -> str:
@@ -157,11 +122,11 @@ def results_since(c: dict, lanes: list[str], since: float, ids: list[str] | None
     for lane in lanes:
         for p in ch.lane_dir(c, lane, "results").glob(f"*{suffix}"):
             m = p.stat().st_mtime
-            wanted = any(p.name.startswith(i) for i in ids) if ids else m > since
+            wanted = ch.id_matches(ch.channel_dir(c), ch.result_id(c, p), ids) if ids else m > since
             if wanted and m <= settle:
                 found.append((m, lane, p))
     found.sort()
-    return [{"lane": lane, "id": p.name[: -len(suffix)], "status": result_status(c, p), "path": str(p),
+    return [{"lane": lane, "id": p.name[: -len(suffix)], "status": ch.result_status(p), "path": str(p),
              "modified": stamp(p), "mtime": m,
              "preview": "\n".join(ch.read(p).splitlines()[:40])} for m, lane, p in found]
 
@@ -172,7 +137,7 @@ def stalled_lane(c: dict, lanes: list[str]) -> dict | None:
         hb = ch.lane_dir(c, lane) / n["heartbeat"]
         waiting = ch.count(ch.lane_dir(c, lane, "inbox")) + ch.count(ch.lane_dir(c, lane, "working"))
         if hb.exists() and waiting and (time.time() - hb.stat().st_mtime) / 60 > limit \
-                and not ch.QUIET_HEARTBEAT.search(ch.read(hb)):
+                and not ch.is_quiet(ch.read(hb)):
             return {"lane": lane, "last_heartbeat": stamp(hb), "waiting": waiting,
                     "heartbeat": ch.read(hb).strip()}
     return None
@@ -210,7 +175,7 @@ def build():
     def tool(annotations):
         """Register a tool; a ValueError from the channel becomes a ToolError the agent can read and act on."""
         def deco(fn):
-            if asyncio.iscoroutinefunction(fn):
+            if inspect.iscoroutinefunction(fn):
                 @functools.wraps(fn)
                 async def wrapper(*a, **kw):
                     try:
@@ -249,7 +214,7 @@ def build():
                 **q, "results": len(list(ch.lane_dir(c, a["lane"], "results").glob(f"*{n['result_suffix']}"))),
                 "heartbeat": text, "heartbeat_age_min": age,
                 "stalled": bool(age is not None and age > limit and (q["inbox"] + q["working"])
-                                and not ch.QUIET_HEARTBEAT.search(text)),
+                                and not ch.is_quiet(text)),
             })
         out = {"channel": str(ch.channel_dir(c)), "language": ch.lang(c), "coordinator": c["coordinator"]["name"],
                "stop": stop_text(c), "lanes": lanes}
@@ -275,7 +240,7 @@ def build():
             for p in d.glob(f"*{suffix}" if folder == "results" else "*.md"):
                 rid = p.name[: -len(suffix)] if folder == "results" else p.stem
                 items.append({"lane": l, "id": rid, "title": first_line(p), "modified": stamp(p),
-                              **({"status": result_status(c, p)} if folder == "results" else {}),
+                              **({"status": ch.result_status(p)} if folder == "results" else {}),
                               "_m": p.stat().st_mtime})
         items.sort(key=lambda x: x["_m"], reverse=folder in ("results", "archive"))
         for x in items:
@@ -317,7 +282,7 @@ def build():
     @tool(hints(read_only=True, idempotent=True))
     def channel_doctor() -> dict:
         """Check the usual setup mistakes: missing repo or channel, API key billing trap, missing guard hook …"""
-        return capture(ch.cmd_doctor, cfg())
+        return capture(ch.cmd_doctor, cfg(), needs_channel=False)
 
     # ── coordinator ──
 
@@ -453,14 +418,8 @@ def build():
             p = working[0]
             heartbeat(c, lane, f"{p.stem} {w['working']}")
             return {"status": "resume", "id": p.stem, "path": str(p), "text": ch.read(p)[:MAX_TEXT]}
-        waiting_on = []
-        inbox = sorted(ch.lane_dir(c, lane, "inbox").glob("*.md"),
-                       key=lambda p: (request_field(ch.read(p), w["priority"]).lower() != w["urgent"], p.name))
-        for p in inbox:
-            ok, prereq = prerequisite_holds(c, ch.read(p))
-            if not ok:
-                waiting_on.append(prereq)
-                continue
+        p, waiting_on = ch.next_request(ch.channel_dir(c), ch.lang(c), lane)
+        if p:
             target = ch.lane_dir(c, lane, "working") / p.name
             p.replace(target)
             heartbeat(c, lane, f"{target.stem} {w['working']}")
@@ -500,7 +459,8 @@ def build():
         refuse_if_stopped(c)
         agent = check_lane(c, lane)["name"]
         n, w = ch.N(c), W(c)
-        matches = sorted(ch.lane_dir(c, lane, "working").glob(f"{id}*.md"))
+        matches = [p for p in sorted(ch.lane_dir(c, lane, "working").glob("*.md"))
+                   if ch.id_matches(ch.channel_dir(c), p.stem, [id])]
         if len(matches) != 1:
             raise ValueError(f"Expected one request '{id}' in {lane}/working, found {len(matches)}. "
                              "channel_take moves a request there before work starts.")
@@ -514,7 +474,8 @@ def build():
         if not keep_in_working:
             req.replace(ch.lane_dir(c, lane, "archive") / req.name)
         ch.append_log(c, f"{agent} · {rid} · {word} · {summary.strip()}")
-        heartbeat(c, lane, w["idle"])
+        # Work kept for after the quota reset is not idle: "limit" also keeps the lane from counting as stalled.
+        heartbeat(c, lane, f"limit · {rid}" if keep_in_working else w["idle"])
         return {"result": str(out), "archived": not keep_in_working}
 
     return server

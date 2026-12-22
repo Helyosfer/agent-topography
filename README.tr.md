@@ -81,7 +81,7 @@ codex mcp add topography -- topo mcp --config /yol/topography.toml
 1. **Ajanlar API ile değil, dosyayla haberleşir.** Tek kanal klasörü; her ajana aynı yapıda bir şerit (`istek/ → isleniyor/ → sonuc/ → arsiv/`), bir nabız dosyası ve tek ortak günlük. Dosya okuyup yazabilen her araç katılabilir.
 2. **"BİTTİ" yetmez.** Her ajan önce kendi işini denetler (her kabul ölçütü ✔/✘ + kanıt, ayrıca neyi *doğrulamadığı*). Koordinatör kanıta kendisi bakar ve `KABUL` ya da `DÜZELT` yazar. Doğru bir `DURDU` başarıdır.
 3. **Güven onayla değil, kapılarla kurulur.** Ajanlar senden onay beklemez; çünkü neyi yapamayacakları yazılı (ödeme, giriş, mesaj, geri alınamaz adım), çarpışma kurallarla yönetilir (kilit, worktree, kuyruk sınırı, açık yollarla commit) ve kota yönetilir (%90 kuralı, `limit` nabzı, API bütçe tavanı).
-4. **En önemli kuralları makine tutar.** [`guard.py`](tools/guard.py), `git add -A`'yı, force-push'u, `--no-verify`'ı, `ANTHROPIC_API_KEY` ayarlamayı ve dokunulmaz dosya değişikliğini reddeder; hem Claude Code kancası hem de her ajanın takıldığı git pre-commit kancası olarak.
+4. **En önemli kuralları makine tutar.** [`guard.py`](tools/guard.py), `git add -A`'yı, `git commit -a`'yı, force-push'u, `--no-verify`'ı, `ANTHROPIC_API_KEY` ayarlamayı ve dokunulmaz dosya ya da klasör değişikliğini reddeder; hem Claude Code kancası hem de her ajanın takıldığı git pre-commit kancası olarak.
 
 ## Günlük kullanım
 
@@ -120,6 +120,7 @@ Sahada 12 gün: **91** iş paketi, **357** günlük satırı, **135** KABUL kara
 | [`tools/set-key.ps1`](tools/set-key.ps1), [`tools/start-worker.ps1`](tools/start-worker.ps1) | Gizli anahtar girişi ve tek kopya başlatıcı (Windows) |
 | [`templates/tr/`](templates/tr), [`templates/en/`](templates/en) | `setup`'ın ürettiği her şey; metni değiştirmek için düzenle |
 | [`pyproject.toml`](pyproject.toml), [`agent_topography/`](agent_topography) | Kurulabilir paket: `topo` komutu yukarıdaki araçları çağırır |
+| [`tests/`](tests) | `python -m pytest` (`pip install pytest mcp` gerekir); CI Linux, Windows ve macOS'ta koşar |
 | [`docs/tr/`](docs/tr) | [Topografi](docs/tr/TOPOGRAFI.md) · [Protokol](docs/tr/KANAL-PROTOKOLU.md) · [Özelleştir](docs/tr/OZELLESTIR.md) · [Saha notları](docs/tr/SAHA-NOTLARI.md) · [Bir yapay zekâ ajanıyla kurulum](docs/tr/AI-KURULUM.md) |
 | [`manifest/`](manifest) | Bu düzenin kullandığı MCP'ler, eklentiler ve skill'ler |
 | [`CHANGELOG.md`](CHANGELOG.md) | Her sürümde ne değişti |
