@@ -166,6 +166,7 @@ def test_antigravity_only_edits_files_and_gets_no_shell(chat, again):
     # Its sandbox turns itself off where it can't run, so commands are refused whether it runs or not.
     assert {"command(*)", "unsandboxed(*)", "mcp(*)"} <= set(json.loads(option(call, "--settings"))["permissions"]["deny"])
     assert not any("dangerously" in a for a in call["args"])
+    assert "--no-server" in call["args"]   # otherwise it may leave a shared server running
     assert not any("one" == a or "two" == a for a in call["args"])
     assert "cannot run shell commands" in chat.calls[0]["prompt"]
 
@@ -246,7 +247,7 @@ def test_closing_the_panel_leaves_no_agent_running(chat):
 
 @pytest.mark.parametrize("tool, text, reason", [("codex", "fail", "usage limit reached"), ("claude", "fail", "limit reached"),
                                                 ("claude", "crash", "something broke"), ("antigravity", "fail", "quota reached"),
-                                                ("antigravity", "crash", "authentication required")])
+                                                ("antigravity", "crash", "signed_out")])
 def test_a_failure_shows_the_agents_reason(chat, tool, text, reason):
     cid = chat.send(text, tool=tool)[1]["id"]
     assert chat.wait(cid, "failed")["messages"][-1]["error"] == reason

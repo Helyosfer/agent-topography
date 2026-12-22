@@ -45,7 +45,9 @@ elif tool == "antigravity":
     def step(index, kind, state, **more):
         say(event="step_update", step_update={"conversation_id": SESSION, "step_index": index, "state": state, "step_type": kind, **more})
     if last == "crash":
-        print("authentication required", file=sys.stderr)
+        # What agy 1.6.2 does when nobody is signed in.
+        print("Error: authentication required. Run 'agy' to log in, then retry.", file=sys.stderr)
+        say(event="result", result={"conversation_id": "", "status": "ERROR", "response": "", "error": "authentication failed or timed out"})
         sys.exit(1)
     say(event="init", conversation_id=SESSION, init={"cwd": os.getcwd(), "tools": ["run_command", "write_to_file"]})
     step(0, "user_input", "DONE")

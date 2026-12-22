@@ -119,7 +119,7 @@ def command(tool: str, model: str, effort: str, session: str) -> list[str]:
     if tool == "antigravity":
         # Its model names carry an effort of their own (…-high), and which one wins is not documented: no model choice.
         rules = {"permissions": {"deny": ["command(*)", "unsandboxed(*)", "mcp(*)"]}}
-        return [*(program(tool) or []), "--input-format", "stream-json", "--output-format", "stream-json",
+        return [*(program(tool) or []), "--no-server", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--mode=accept-edits", "--sandbox", "--settings", json.dumps(rules), "--effort", effort,
                 *(["--conversation", session] if session else [])]
     tools, box = ["Read", "Edit", "Write", "Glob", "Grep"], []
@@ -266,6 +266,8 @@ class Reader:
             r = e["result"]
             self.finished = r.get("status") == "SUCCESS"
             self.error = "" if self.finished else str(r.get("error") or r.get("status") or "")
+            if self.error.startswith("authentication"):
+                self.error = "signed_out"   # the page says how to sign in
             if self.finished and not self.answer["text"]:
                 self.said.append(str(r.get("response") or ""))
                 self.text()

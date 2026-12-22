@@ -59,7 +59,7 @@ function answer(m, i) {
       m.files.length ? el("ul", {}, m.files.map(f => el("li", {}, el("code", {}, f)))) : null) : null,
     running ? el("p", { class: "now" }, last && last.ok === null ? fill(T.runs, { x: last.text.split("\n")[0].slice(0, 90) }) : T.thinking)
       : m.state === "stopped" ? el("p", { class: "soft" }, T.answerStopped)
-        : m.state === "failed" ? el("p", { class: "problem" }, fill(T.answerFailed, { a: name, x: m.error })) : null);
+        : m.state === "failed" ? el("p", { class: "problem" }, fill(T.answerFailed, { a: name, x: m.error === "signed_out" ? T.signedOut : m.error })) : null);
 }
 
 function drawTalk(jump) {
