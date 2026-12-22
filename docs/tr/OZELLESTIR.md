@@ -203,7 +203,7 @@ Komutlar ve bayraklar her iki dilde aynıdır. Dili kurulumdan sonra değiştirm
 | `placeholder_email` | `agent@example.org` | E-posta isteyen API'ler için; kişisel adresin asla dışarı çıkmaz |
 | `test_command` | `""` | Uygulayıcıların her işte koşacağı tam test; devralan koordinatör de bunu koşar |
 | `red_lines` | `[]` | Projene özel yasaklar; her talimatın sonuna eklenir |
-| `protected_files` | `[]` | Hiçbir ajanın değiştirmeyeceği dosyalar (depoya göre göreli ya da mutlak yol). Talimatlara SHA256 kuralı eklenir; `guard.py` bunlara dokunan commit'i ve yazmayı reddeder |
+| `protected_files` | `[]` | Hiçbir ajanın değiştirmeyeceği dosyalar ya da klasörler (depoya göre göreli ya da mutlak yol). Talimatlara SHA256 kuralı eklenir; `guard.py` bunlara dokunan commit'i ve yazmayı reddeder |
 
 ### `[rules.lock]`
 
@@ -228,6 +228,7 @@ Aynı anda yalnız bir ajanın kullanabileceği ağır bir kaynak varsa (oyun mo
 | `extra_rules` | Yalnız bu şeride özel kurallar |
 | `stop_with` | Başka bir şeridin adı. O şeridin nabzı `limit` ya da `durdu` dediğinde bu şerit de durur ve nabzına `durdu · <şerit> bekleniyor` yazar. Aynı kota havuzunu ya da aynı iş zincirini paylaşan şeritler için (ör. Luna için `stop_with = "codex"`) |
 | `budget_usd` | Yalnız `script` için: harcama tavanı (varsayılan `20`) |
+| `price_usd` | Yalnız `script` için: `api-worker.py`'nin fiyatını bilmediği model için `[girdi, çıktı]`, $ / 1M token |
 
 Ayar hatalıysa (eksik zorunlu alan, geçersiz `type`, aynı şerit adı iki kez, `stop_with` bilinmeyen bir şeridi gösteriyor …) `channel.py` her sorunu listeler ve çıkış 3 ile durur.
 
@@ -328,7 +329,7 @@ Talimat dosyaları kuralı ajana söyler; [`tools/guard.py`](../../tools/guard.p
 python tools/guard.py install [--config …] [--repo <başka depo ya da worktree> …]
 ```
 
-Deponun ve koordinatör worktree'sinin `.git/hooks/pre-commit` dosyasına `guard.py pre-commit` çağrısını yazar. Bu kanca, `protected_files` listesindeki bir dosyaya dokunan commit'i reddeder; commit'i hangi ajan, hangi araçla atarsa atsın. Var olan bir kancanın **üzerine yazmaz**: eklemen gereken satırı basar ve çıkış 1 verir.
+Deponun ve koordinatör worktree'sinin `.git/hooks/pre-commit` dosyasına `guard.py pre-commit` çağrısını yazar. Bu kanca, `protected_files` listesindeki bir şeyi değiştiren, taşıyan ya da silen commit'i reddeder; commit'i hangi ajan, hangi araçla atarsa atsın. Var olan bir kancanın **üzerine yazmaz**: eklemen gereken satırı basar ve çıkış 1 verir. Depo kendi `core.hooksPath` klasörünü kullanıyorsa (örneğin Husky) da bir şey yazmaz, aynı satırı basar.
 
 **2. Claude Code kancası:**
 
@@ -338,12 +339,14 @@ python tools/guard.py claude-hook --print-settings [--config …]
 
 Çıkan JSON bloğunu koordinatörün `.claude/settings.json` (proje) ya da `~/.claude/settings.json` (kullanıcı) dosyasına ekle. Bu bir `PreToolUse` kancasıdır (eşleşen araçlar: `Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit`) ve şunları komut çalışmadan reddeder:
 
-- `git add -A`, `git add --all`, `git add .` (yalnız açık yollar)
-- `git push --force` / `-f` / `--force-with-lease`
-- `git commit --no-verify` / `-n` (kancayı atlardı)
+- `git add -A`, `git add --all`, `git add .`, yolsuz `git add -u`, `git commit -a` (yalnız açık yollar)
+- `git push --force` / `-f` / `--force-with-lease` / `--mirror` / `+dal`
+- `git commit --no-verify` / `-n` / `-c core.hooksPath=…` (kancayı atlardı)
 - `ANTHROPIC_API_KEY` ayarlamak (`setx` ve `SetEnvironmentVariable` dahil)
-- dokunulmaz bir dosyaya yazmak
+- dokunulmaz bir dosyaya yazmak, onu taşımak ya da silmek (düzenleme, yönlendirme, `rm`, `mv`, `cp`, `tee`, `sed -i`)
 - DUR anahtarı açıkken kanala dosya yazmak
+
+Komutu sözcük sözcük okur: `git -C depo push --force` yakalanır, içinde yalnızca `git add -A` geçen bir commit mesajı yakalanmaz. Kanca dalgınlığı durdurur, kararlılığı değil: dokunulmaz dosyayı bir betikle yazan ajan onu aşar, ama commit'i git kancası yine reddeder.
 
 **3. Özetler:**
 
@@ -353,7 +356,7 @@ python tools/guard.py checksums [--config …]
 
 Her dokunulmaz dosyanın SHA256 özetini basar. Ajanlar bunu işin başında ve sonunda karşılaştırır.
 
-Kancalar bozuk bir ayar dosyasında hatayı yüksek sesle yazar ama **açık kalır**: bir yazım hatası hiçbir ajanı bütün araçlardan kilitlemez.
+Bozuk bir ayar dosyasında Claude Code kancası hatayı yüksek sesle yazar ama **açık kalır**: bir yazım hatası hiçbir ajanı bütün araçlardan kilitlemez. Git kancası ise ayar düzelene kadar commit'i reddeder.
 
 ---
 
@@ -406,7 +409,8 @@ python tools/api-worker.py --config topography.local.toml             # sürekli
 - **Anahtar:** [`tools/set-key.ps1`](../../tools/set-key.ps1) anahtarı gizli girişle alır ve `CHANNEL_WORKER_KEY` adlı kullanıcı ortam değişkenine yazar; ekranda, dosyada ya da sohbette görünmez. Anahtarı **sen** girersin, hiçbir ajan görmez. İşçi, eski açık bir kabukta değişkeni bulamazsa Windows kayıt defterinden okur.
 - Anahtar bilerek `ANTHROPIC_API_KEY` adıyla okunmaz: standart ad ortamda durursa Claude Code da abonelik yerine API'den ücretlenebilir.
 - **Ekler:** istekteki `- Ek: <yol>` (ya da `- Attach: <yol>`) satırlarındaki dosyalar yalnız depo, kanal ve koordinatör worktree'si altından okunur; toplam ~300 bin karakter.
-- **Bütçe:** her çağrının gerçek kullanımı şeridin `butce.json` dosyasına yazılır. `budget_usd` tavanına gelince yeni istek almaz, nabza `limit budget …` yazar. Fiyat sabitleri `api-worker.py`'nin başında; kendi modelinin güncel fiyatıyla doğrula.
+- **Bütçe:** her çağrının gerçek kullanımı şeridin `butce.json` dosyasına yazılır. `budget_usd` tavanına gelince yeni istek almaz, nabza `limit budget …` yazar. Model fiyatları `api-worker.py`'nin başında; güncel fiyat listesiyle doğrula. Listede olmayan bir model için şeride `price_usd = [girdi, çıktı]` ($ / 1M token) yaz: fiyat bilinmezse tavan işlemeyeceği için işçi başlamaz.
+- **Sıra:** istekleri diğer şeritler gibi alır: önce acil, sonra en eski, ve yalnız ön koşulu `BİTTİ` ise. Sonucun ilk satırı modelin bildirdiği durumu taşır (bildirmediyse `KISMEN`).
 - **Ayar dosyası olmadan:** `--channel`, `--lane`, `--language`, `--allow`, `--model`, `--budget`, `--project` bayrakları ya da `CHANNEL_DIR`, `WORKER_LANE`, `WORKER_LANGUAGE`, `WORKER_ALLOWED_ROOTS`, `WORKER_MODEL`, `WORKER_BUDGET_USD`, `WORKER_PROJECT` ortam değişkenleri. Öncelik: komut satırı > ayar dosyası > ortam değişkeni > varsayılan.
 
 ---

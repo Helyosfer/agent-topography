@@ -19,6 +19,7 @@ Or without a config file (command line > environment variable > default):
   --model     / WORKER_MODEL           default: claude-haiku-5-5
   --budget    / WORKER_BUDGET_USD      default: 20
   --project   / WORKER_PROJECT         project name for the system prompt
+  --price     IN OUT                   $ per 1M tokens, for a model not in PRICES (config: price_usd = [in, out])
 
 API key: the CHANNEL_WORKER_KEY environment variable.
   ANTHROPIC_API_KEY is deliberately NOT used: if that variable is set, Claude Code itself may switch
@@ -33,6 +34,7 @@ import datetime as dt
 import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import time
@@ -43,15 +45,27 @@ import channel  # noqa: E402  (same folder)
 KEY_VAR = "CHANNEL_WORKER_KEY"
 ATTACH_LIMIT_CHARS = 300_000   # ~75-90k tokens: stay in the cheaper price band
 MAX_OUTPUT = 32_000
-# Price in $ per 1M tokens. Check against your model's current price list.
-PRICE_THRESHOLD = 100_000          # prompt tokens; above this the second row applies
-PRICE_LOW = (0.10, 0.50)           # (input, output)
-PRICE_HIGH = (0.50, 2.50)
+# $ per 1M tokens (input, output) on the Claude API, November 2026. Check them against the current price list,
+# or set price_usd = [input, output] on the lane in topography.toml.
+PRICES = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-haiku-4-5": (1.00, 5.00),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-sonnet-5": (2.00, 10.00),
+    "claude-sonnet-4-6": (3.00, 15.00),
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-opus-5": (5.00, 25.00),
+    "claude-opus-4-8": (5.00, 25.00),
+    "claude-fable-5-2": (8.00, 40.00),
+}
+# Models that cost more when the prompt is longer than this many tokens: (threshold, (input, output)).
+LONG_PROMPT = {"claude-haiku-5-5": (100_000, (0.50, 2.50))}
+# Some models read the cache for less than this; counting too much keeps the cap safe.
 CACHE_WRITE_FACTOR = 1.25
 CACHE_READ_FACTOR = 0.1
 
 SYSTEM = {
-    "en": """You are a helper agent for the {project} project; your name is Haiku. The coordinator and
+    "en": """You are a helper agent for the {project} project; your name is {name}. The coordinator and
 reviewer is another agent, which makes the decisions. Your work is text work: proposing or checking
 translation lines, summarizing reports and logs, checking data files for consistency, comparing a
 citation with a quote, reading and explaining code, drafting checklists.
@@ -73,7 +87,7 @@ DONE | PARTIAL | STOPPED — one-line reason
 ## Self-check
 For each acceptance criterion: criterion — met/not met — evidence
 """,
-    "tr": """Sen {project} projesinin yardımcı ajanısın; adın Haiku. Koordinatör ve denetçi başka bir
+    "tr": """Sen {project} projesinin yardımcı ajanısın; adın {name}. Koordinatör ve denetçi başka bir
 ajandır; kararı o verir. Sana gelen işler metin işleridir: çeviri satırı önerme/denetleme, rapor ve
 günlük özetleme, veri dosyası tutarlılık kontrolü, kaynak künyesi ile alıntıyı karşılaştırma, kod
 okuyup açıklama, kontrol listesi çıkarma.
@@ -125,7 +139,9 @@ class Worker:
         self.budget_file = self.lane / self.n["budget"]
         self.model = a.model
         self.cap = a.budget
-        self.system = SYSTEM[a.language].format(project=a.project)
+        self.name = a.name
+        self.price = tuple(a.price) if a.price else None
+        self.system = SYSTEM[a.language].format(project=a.project, name=a.name)
         roots = a.allow.split(os.pathsep) if a.allow else [str(self.channel.parent)]
         self.roots = [channel.expand(r) for r in roots if r]
 
@@ -147,7 +163,7 @@ def heartbeat(w: Worker, state: str) -> None:
 
 def log(w: Worker, line: str) -> None:
     with open(w.channel / w.n["log"], "a", encoding="utf-8") as f:
-        f.write(f"- {now()} · Haiku · {line}\n")
+        f.write(f"- {now()} · {w.name} · {line}\n")
 
 
 def read_budget(w: Worker) -> dict:
@@ -158,11 +174,18 @@ def read_budget(w: Worker) -> dict:
     return {"cap_usd": w.cap, "spent_usd": 0.0, "requests": 0, "log": []}
 
 
-def cost(u) -> float:
+def price(w: Worker, prompt_tokens: int) -> tuple[float, float]:
+    if w.price:
+        return w.price
+    threshold, long_price = LONG_PROMPT.get(w.model, (float("inf"), None))
+    return PRICES[w.model] if prompt_tokens <= threshold else long_price
+
+
+def cost(w: Worker, u) -> float:
     cw = u.cache_creation_input_tokens or 0
     cr = u.cache_read_input_tokens or 0
     prompt = (u.input_tokens or 0) + cw + cr
-    pin, pout = PRICE_LOW if prompt <= PRICE_THRESHOLD else PRICE_HIGH
+    pin, pout = price(w, prompt)
     return ((u.input_tokens or 0) * pin + cw * pin * CACHE_WRITE_FACTOR + cr * pin * CACHE_READ_FACTOR
             + (u.output_tokens or 0) * pout) / 1_000_000
 
@@ -221,6 +244,20 @@ def api_key() -> str | None:
     return v or None
 
 
+def verdict(w: Worker, reply) -> str:
+    """DONE / PARTIAL / STOPPED for the result's first line, which prerequisites and reviews read.
+    Without a clear status from the model the result is PARTIAL: never claim a DONE it didn't."""
+    words = channel.WORDS[w.language]
+    if reply is None or reply.stop_reason == "refusal":
+        return words["STOPPED"]
+    text = "".join(b.text for b in reply.content if b.type == "text")
+    m = re.search(r"^## (?:Status|Durum)\W+(\w+)", text, re.M)
+    said = m.group(1).upper() if m else ""
+    if reply.stop_reason == "max_tokens" or said not in (words["DONE"], words["STOPPED"]):
+        return words["PARTIAL"]
+    return said
+
+
 def handle(w: Worker, req: pathlib.Path, dry: bool) -> bool:
     rid, t = req.stem, w.t
     b = read_budget(w)
@@ -269,7 +306,7 @@ def handle(w: Worker, req: pathlib.Path, dry: bool) -> bool:
             text = "".join(bl.text for bl in reply.content if bl.type == "text")
             state = t["partial"] if reply.stop_reason == "max_tokens" else t["answered"]
         u = reply.usage
-        usd = cost(u)
+        usd = cost(w, u)
         b["spent_usd"] = round(b["spent_usd"] + usd, 6)
         b["requests"] += 1
         b["log"].append({"id": rid, "time": now(), "usd": round(usd, 6), "input": u.input_tokens,
@@ -281,15 +318,16 @@ def handle(w: Worker, req: pathlib.Path, dry: bool) -> bool:
     else:
         usage = t["failed"]
 
-    report = (f"# {t['result']} {rid}\n\n- {t['agent']}: Haiku ({w.model}, Claude API)   - {t['time']}: {now()}\n"
+    word = verdict(w, reply)
+    report = (f"# {t['result']} {rid} · {word}\n\n- {t['agent']}: {w.name} ({w.model}, Claude API)   - {t['time']}: {now()}\n"
               f"- {t['state']}: {state}\n- {t['usage']}: {usage}\n- {t['attachments']}:\n"
               + "".join(f"  - {x}\n" for x in (notes or [t["none"]]))
               + f"\n{t['review']}\n\n" + text + "\n")
     write(w.dir("results") / f"{rid}{w.n['result_suffix']}", report)
     shutil.move(working, w.dir("archive") / req.name)
-    log(w, f"{rid} · {state} · {usage}")
+    log(w, f"{rid} · {word} · {state} · {usage}")
     heartbeat(w, "idle" if w.language == "en" else "bos")
-    print(f"{rid}: {state} · {usage}")
+    print(f"{rid}: {word} · {state} · {usage}")
     return True
 
 
@@ -307,7 +345,7 @@ def from_config(path: str, lane: str | None) -> dict:
         roots.append(str(channel.expand(c["coordinator"]["worktree"])))
     return {"channel": str(channel.channel_dir(c)), "lane": a["lane"], "language": channel.lang(c),
             "model": a.get("model"), "budget": float(a["budget_usd"]) if "budget_usd" in a else None,
-            "project": p.get("name"), "allow": os.pathsep.join(roots)}
+            "project": p.get("name"), "name": a["name"], "price": a.get("price_usd"), "allow": os.pathsep.join(roots)}
 
 
 def main() -> None:
@@ -315,9 +353,10 @@ def main() -> None:
         stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Channel script worker (Claude API)")
     ap.add_argument("--config", help="topography.toml (channel, language, model, budget, allowed roots)")
-    for opt in ("channel", "lane", "language", "allow", "model", "project"):
+    for opt in ("channel", "lane", "language", "allow", "model", "project", "name"):
         ap.add_argument(f"--{opt}")
     ap.add_argument("--budget", type=float)
+    ap.add_argument("--price", type=float, nargs=2, metavar=("IN", "OUT"), help="$ per 1M input and output tokens")
     ap.add_argument("--once", action="store_true", help="handle one request and exit")
     ap.add_argument("--dry-run", action="store_true", help="show what would be sent, no API call")
     a = ap.parse_args()
@@ -331,14 +370,20 @@ def main() -> None:
            "language": os.environ.get("WORKER_LANGUAGE"), "allow": os.environ.get("WORKER_ALLOWED_ROOTS"),
            "model": os.environ.get("WORKER_MODEL"), "project": os.environ.get("WORKER_PROJECT"),
            "budget": float(os.environ["WORKER_BUDGET_USD"]) if os.environ.get("WORKER_BUDGET_USD") else None}
-    default = {"lane": "haiku", "language": "en", "model": "claude-haiku-5-5", "budget": 20.0, "project": "this"}
-    for k in ("channel", "lane", "language", "allow", "model", "budget", "project"):
+    default = {"lane": "haiku", "language": "en", "model": "claude-haiku-5-5", "budget": 20.0, "project": "this",
+               "name": "Haiku"}
+    for k in ("channel", "lane", "language", "allow", "model", "budget", "project", "name", "price"):
         if getattr(a, k) is None:
             setattr(a, k, next((v for v in (cfg.get(k), env.get(k), default.get(k)) if v is not None), None))
     if not a.channel:
         ap.error("--config, --channel or CHANNEL_DIR is required")
     if a.language not in channel.NAMES:
         ap.error(f"--language must be one of: {', '.join(channel.NAMES)}")
+    if not a.price and a.model not in PRICES:
+        sys.exit(f"No price known for {a.model}, so the budget cap could not work. Set price_usd = [input, output] "
+                 f"($ per 1M tokens) on the lane in topography.toml, or pass --price IN OUT.")
+    if a.price and (len(a.price) != 2 or min(a.price) <= 0):
+        sys.exit("price_usd must be two positive numbers: [input, output] in $ per 1M tokens")
     w = Worker(a)
 
     for key in ("inbox", "working", "results", "archive"):
@@ -353,23 +398,25 @@ def main() -> None:
 
     while True:
         stop = w.channel / w.n["stop"]
-        queue = sorted(w.dir("inbox").glob("*.md"))
+        request, waiting_on = channel.next_request(w.channel, w.language, a.lane)
         if stop.exists() and not a.dry_run:
             # The channel's kill switch: take nothing new until `channel.py resume`
             heartbeat(w, "stopped · STOP" if w.language == "en" else "durdu · DUR")
             if a.once:
                 print(f"STOP is on ({stop}); nothing taken.")
                 return
-        elif queue:
-            if a.dry_run:
-                for y in queue:
-                    handle(w, y, dry=True)
-                return
-            handle(w, queue[0], dry=False)
+        elif a.dry_run:
+            for y in sorted(w.dir("inbox").glob("*.md")):
+                holds, prereq = channel.prerequisite_holds(w.channel, w.language, channel.read(y))
+                handle(w, y, dry=True)
+                if not holds:
+                    print(f"  waits for {prereq}")
+            return
+        elif request:
+            handle(w, request, dry=False)
         else:
-            heartbeat(w, "idle" if w.language == "en" else "bos")
-            if a.once or a.dry_run:
-                return
+            words = channel.WORDS[w.language]
+            heartbeat(w, f"{words['waiting']} {waiting_on[0]}" if waiting_on else words["idle"])
         if a.once:
             return
         time.sleep(60)

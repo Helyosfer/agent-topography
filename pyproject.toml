@@ -48,3 +48,9 @@ packages = ["agent_topography"]
 
 [tool.hatch.build.targets.sdist]
 include = ["agent_topography", "tools", "templates", "examples", "topography.toml", "README.md", "INSTALL.md", "LICENSE"]
+
+[dependency-groups]
+dev = ["pytest>=8", "mcp>=1.10"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
