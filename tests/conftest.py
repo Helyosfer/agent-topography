@@ -32,6 +32,7 @@ process_pattern = "{pattern}"
 name = "Codex"
 lane = "codex"
 type = "implementer"
+tool = "Codex CLI"
 [[agent]]
 name = "Mini"
 lane = "mini"

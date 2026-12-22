@@ -2,6 +2,7 @@
 import http.client
 import json
 import os
+import re
 import threading
 
 import channel as ch
@@ -73,10 +74,21 @@ def finish(env, lane="codex", name="job", word="DONE"):
 # ── what it shows ──
 
 def test_the_page_is_served_without_outside_resources(panel):
-    status, page, r = panel.call("GET", "/")
-    assert status == 200 and "<!doctype html>" in page.lower()
-    assert "http://" not in page.replace("http://www.w3.org", "") and "https://" not in page
-    assert "default-src 'none'" in r.getheader("Content-Security-Policy")
+    for path in ("/", "/advanced", "/ui/style.css", "/ui/common.js", "/ui/advanced.js", "/ui/chat.js"):
+        status, page, r = panel.call("GET", path)
+        assert status == 200, path
+        assert "http://" not in page.replace("http://www.w3.org", "") and "https://" not in page
+        assert "default-src 'none'" in r.getheader("Content-Security-Policy")
+    assert panel.get("/ui/../ui_server.py")[0] == 404
+
+
+def test_both_languages_have_every_text():
+    source = (ui_server.PAGES / "common.js").read_text(encoding="utf-8")
+    english, turkish = (source[source.index(f"\n  {x}: {{"):] for x in ("en", "tr"))
+    keys = lambda s: re.findall(r"(?:^|[{,]\s|\n\s+)(\w+): (?=[\"{n])", s)
+    english = english[:english.index("\n  tr: {")]
+    turkish = turkish[:turkish.index("\n};")]
+    assert keys(english)[1:] == keys(turkish)[1:]
 
 
 def test_a_lane_shows_its_queue_its_work_and_what_it_waits_for(env, panel):

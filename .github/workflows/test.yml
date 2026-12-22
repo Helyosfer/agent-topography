@@ -40,4 +40,6 @@ jobs:
           topo mcp --print-config
           topo ui --no-browser & sleep 2
           curl -fsS http://127.0.0.1:8765/ | grep -q "Agent Topography"
+          curl -fsS http://127.0.0.1:8765/ui/chat.js | grep -q refreshSimple
+          curl -fsS http://127.0.0.1:8765/api/chats | grep -q codex
           curl -fsS http://127.0.0.1:8765/api/state | grep -q smoke

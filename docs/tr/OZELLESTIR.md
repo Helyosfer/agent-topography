@@ -369,11 +369,33 @@ topo ui --config topography.toml            # http://127.0.0.1:8765/ adresini ta
 topo ui --port 9000 --no-browser            # başka port; yalnız adresi yazar
 ```
 
+İki bölümü var:
+
+**Normal panel** (`/`), Codex ya da Claude ile onların kendi uygulamalarındaki gibi bir sohbettir.
+
+- Ajanı ve modeli sohbeti açarken, **düşünce gücünü her mesajda** seçersin (düşükten en yükseğe). Sohbet yeni güçle sürer. Yükseği daha yavaştır, kotanı daha hızlı bitirir.
+- Ajanın ne çalıştırıp neyi değiştirdiğini çalışırken görür, istersen durdurursun. Klasörde aynı anda tek ajan çalışır.
+- Bu bilgisayarda kurulu `codex` ve `claude` komutlarını senin oturumunla çalıştırır. Ortamdaki API anahtarları ajana verilmez.
+- **Buradan başlatılan ajan yalnız proje klasöründe (`repo`) değişiklik yapar** ve commit atmaz:
+
+| | Codex | Claude |
+|---|---|---|
+| Dosya değiştirme | `repo` ve geçici klasör; Codex'in işletim sistemi yalıtımı zorlar | `repo`; `--restricted` zorlar |
+| Komut çalıştırma | evet, o yalıtımda, ağ olmadan | yalnız Claude Code yalıtımının çalıştığı yerde: macOS ya da `bubblewrap` ve `socat` kurulu Linux. Yoksa yalnız dosya düzenler |
+| Dosya okuma | kullanıcının okuyabildiği her yer | `repo` |
+| Kendi ayarların, MCP sunucuların | yüklenmez | yüklenmez |
+
+- `red_lines` ve `protected_files` ajana bildirilir, ama dokunulmaz dosyayı düzenlemesini bir şey engellemez; commit'i git kancası reddeder.
+- Sohbetler `<kanal>/.chats/` klasöründe, yalnız senin okuyabileceğin biçimde durur.
+
+**Gelişmiş panel** (`/advanced`) kanalın kendisidir.
+
 - **Seni bekleyenler:** duran şeritler ve günlükteki son sözü `KABUL` ya da `DÜZELT` olmayan sonuçlar. Sonucu açınca istek yanında görünür.
 - **Şeritler:** bekleyen, yapılan ve denetlenecek işler, son nabız, betik şeridinin harcaması.
-- **Düğmeler:** sonucu kabul et, düzeltme iste (aynı şeride istek açar, günlüğe `DÜZELT → <kimlik>` yazar), yeni istek aç, bütün ajanları durdur ve sürdür, duran şeridin işini geri al. `channel.py` ile aynı dosyaları kullanır, günlükte `Kullanıcı` adıyla görünür. Kuyruk sınırı ve DUR burada da geçerlidir.
+- **Düğmeler:** sonucu kabul et, düzeltme iste (aynı şeride istek açar, günlüğe `DÜZELT → <kimlik>` yazar), yeni istek aç, bütün ajanları durdur ve sürdür, duran şeridin işini geri al. `channel.py` ile aynı dosyaları kullanır, günlükte `Kullanıcı` adıyla görünür. Kuyruk sınırı ve DUR burada da geçerlidir. DUR, normal panelde yazılmakta olan yanıtı da keser.
+- Şeritteki **Sohbette düşünce gücü**, o ajanla açılan yeni sohbetlerin başlangıç ayarıdır. Kendi penceresinde açtığın ajan kendi ayarıyla çalışır.
 
-Panel yalnız bu bilgisayarı dinler ve aynı tarayıcıda açık başka sitelerden gelen istekleri reddeder. Ajan başlatmaz, ayar düzenlemez.
+Panel yalnız bu bilgisayarı dinler ve aynı tarayıcıda açık başka sitelerden gelen istekleri reddeder. Şeritlerin ajanlarını başlatmaz, ayar düzenlemez.
 
 **Telefondan ya da başka bilgisayardan.** İki cihazı da bir VPN'e (Tailscale, WireGuard) al ve panele bu bilgisayarın VPN adresini ver:
 

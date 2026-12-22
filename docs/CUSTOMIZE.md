@@ -300,11 +300,33 @@ topo ui --config topography.toml            # http://127.0.0.1:8765/, opens your
 topo ui --port 9000 --no-browser            # another port; only print the address
 ```
 
+It has two parts:
+
+**The simple panel** (`/`) is a conversation with Codex or Claude, like their own apps.
+
+- Choose the agent and model when you start a conversation, and the **thinking effort with every message** (low to highest). The conversation goes on with the new effort. Higher is slower and uses up your quota faster.
+- You see what the agent runs and changes while it works, and can stop it. Only one agent works in the folder at a time.
+- It runs the `codex` and `claude` commands installed on this computer, with your own sign-in. API keys in the environment are not passed on.
+- **An agent started here changes files only in the project folder** (`repo`), and does not commit:
+
+| | Codex | Claude |
+|---|---|---|
+| Changes files | in `repo` and the temp folder, enforced by Codex's operating-system sandbox | in `repo`, enforced by `--restricted` |
+| Runs commands | yes, in that sandbox, without network | only where Claude Code's sandbox works: macOS, or Linux with `bubblewrap` and `socat`. Otherwise it edits files only |
+| Reads files | anywhere your user can | in `repo` |
+| Your own config, MCP servers | not loaded | not loaded |
+
+- `red_lines` and `protected_files` are passed to the agent, but nothing stops it from editing a protected file; the git hook refuses the commit.
+- Conversations are kept in `<channel>/.chats/`, readable by you only.
+
+**The advanced panel** (`/advanced`) is the channel itself.
+
 - **Waiting for you:** stalled lanes, and results whose last word in the log isn't an `ACCEPT` or `FIX`. Reading a result shows the request beside it.
 - **Lanes:** what waits, what is in progress, what is to be reviewed, the last heartbeat, a script lane's spending.
-- **Buttons:** accept a result, ask for a fix (opens a request in the same lane and logs `FIX → <id>`), open a request, stop and resume all agents, take back a stalled lane's work. They act on the same files as `channel.py` and appear in the log as `User`. The queue limit and STOP apply here too.
+- **Buttons:** accept a result, ask for a fix (opens a request in the same lane and logs `FIX → <id>`), open a request, stop and resume all agents, take back a stalled lane's work. They act on the same files as `channel.py` and appear in the log as `User`. The queue limit and STOP apply here too. STOP also ends an answer being written in the simple panel.
+- **Effort in conversations** on a lane sets what new conversations with that agent start with. An agent you opened in its own window keeps its own setting.
 
-The panel listens on this computer only and refuses requests from other websites open in the same browser. It does not start agents or edit the config.
+The panel listens on this computer only and refuses requests from other websites open in the same browser. It does not start the lanes' agents or edit the config.
 
 **From your phone or another computer.** Put both devices on a VPN (Tailscale, WireGuard) and give the panel this computer's VPN address:
 
