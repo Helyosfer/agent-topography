@@ -93,8 +93,11 @@ codex mcp add topography -- topo mcp --config /path/to/topography.toml
 | `channel.py watch` | The coordinator's watcher: wakes on a new result or a stalled agent |
 | `channel.py lock acquire / release / status` | Race-safe lock for one shared heavy resource (engine, GPU, emulator) |
 | `channel.py stop` · `resume` | Kill switch: every agent stops at its next loop step |
+| `topo ui` | The [control panel](docs/CUSTOMIZE.md#control-panel) in your browser: what waits for you, every lane, review and stop buttons |
 | `channel.py reclaim --lane codex` | Takes a stalled lane's waiting work to the coordinator |
 | `channel.py setup --refresh` | Regenerates instructions after a config change; never touches the log, requests or your hand edits |
+
+![The control panel: what waits for you on top, then each lane as a path its requests move along](docs/assets/ui.png)
 
 ## The setup it came from
 
@@ -116,6 +119,7 @@ codex mcp add topography -- topo mcp --config /path/to/topography.toml
 | [`topography.toml`](topography.toml), [`examples/`](examples) | Configs |
 | [`tools/channel.py`](tools/channel.py) | Setup and daily commands (`topo …` when installed) |
 | [`tools/guard.py`](tools/guard.py) | Hooks that enforce the hard rules |
+| [`tools/ui_server.py`](tools/ui_server.py), [`tools/ui.html`](tools/ui.html) | The control panel (`topo ui`) |
 | [`tools/mcp_server.py`](tools/mcp_server.py) | The channel as MCP tools (`topo mcp`) |
 | [`tools/api-worker.py`](tools/api-worker.py) | The script lane: a budget-capped Claude API worker (`pip install anthropic`) |
 | [`tools/set-key.ps1`](tools/set-key.ps1), [`tools/start-worker.ps1`](tools/start-worker.ps1) | Hidden key entry and a singleton launcher (Windows) |

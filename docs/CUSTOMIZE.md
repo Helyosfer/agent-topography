@@ -291,6 +291,23 @@ python tools/guard.py checksums
 
 ---
 
+## Control panel
+
+`topo ui` opens the channel as a page in your browser (from a clone: `python tools/ui_server.py`). It needs no extra packages, follows the channel's language and works on a phone screen.
+
+```bash
+topo ui --config topography.toml            # http://127.0.0.1:8765/, opens your browser
+topo ui --port 9000 --no-browser            # another port; only print the address
+```
+
+- **Waiting for you:** stalled lanes, and results whose last word in the log isn't an `ACCEPT` or `FIX`. Reading a result shows the request beside it.
+- **Lanes:** what waits, what is in progress, what is to be reviewed, the last heartbeat, a script lane's spending.
+- **Buttons:** accept a result, ask for a fix (opens a request in the same lane and logs `FIX → <id>`), open a request, stop and resume all agents, take back a stalled lane's work. They act on the same files as `channel.py` and appear in the log as `User`. The queue limit and STOP apply here too.
+
+The panel listens on this computer only and refuses requests from other websites open in the same browser. It does not start agents or edit the config.
+
+---
+
 ## MCP server
 
 `topo mcp` serves the channel as MCP tools over stdio. Nothing about the protocol changes: the tools read and write the same files as `channel.py`, in the channel's language, so an agent on MCP and an agent that edits files work side by side. Start the server from the config it should serve; it reloads the config on every call.

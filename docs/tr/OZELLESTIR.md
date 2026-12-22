@@ -360,6 +360,23 @@ Bozuk bir ayar dosyasında Claude Code kancası hatayı yüksek sesle yazar ama 
 
 ---
 
+## Kontrol paneli
+
+`topo ui` kanalı tarayıcında bir sayfa olarak açar (klondan: `python tools/ui_server.py`). Ek paket istemez, kanalın diliyle açılır, telefon ekranında da okunur.
+
+```bash
+topo ui --config topography.toml            # http://127.0.0.1:8765/ adresini tarayıcıda açar
+topo ui --port 9000 --no-browser            # başka port; yalnız adresi yazar
+```
+
+- **Seni bekleyenler:** duran şeritler ve günlükteki son sözü `KABUL` ya da `DÜZELT` olmayan sonuçlar. Sonucu açınca istek yanında görünür.
+- **Şeritler:** bekleyen, yapılan ve denetlenecek işler, son nabız, betik şeridinin harcaması.
+- **Düğmeler:** sonucu kabul et, düzeltme iste (aynı şeride istek açar, günlüğe `DÜZELT → <kimlik>` yazar), yeni istek aç, bütün ajanları durdur ve sürdür, duran şeridin işini geri al. `channel.py` ile aynı dosyaları kullanır, günlükte `Kullanıcı` adıyla görünür. Kuyruk sınırı ve DUR burada da geçerlidir.
+
+Panel yalnız bu bilgisayarı dinler ve aynı tarayıcıda açık başka sitelerden gelen istekleri reddeder. Ajan başlatmaz, ayar düzenlemez.
+
+---
+
 ## MCP sunucusu
 
 `topo mcp` kanalı stdio üzerinden MCP araçları olarak açar. Protokolde hiçbir şey değişmez: araçlar `channel.py` ile aynı dosyaları kanalın dilinde okur ve yazar. Bu yüzden MCP kullanan bir ajanla dosyaları elle düzenleyen bir ajan yan yana çalışır. Sunucuyu, sunacağı ayar dosyasıyla başlat; ayarı her çağrıda yeniden okur.

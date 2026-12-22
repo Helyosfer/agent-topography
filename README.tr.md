@@ -92,8 +92,11 @@ codex mcp add topography -- topo mcp --config /yol/topography.toml
 | `channel.py watch` | Koordinatörün izleyicisi: yeni sonuçta ya da duran ajanda uyanır |
 | `channel.py lock acquire / release / status` | Paylaşılan tek ağır kaynak için yarışa dayanıklı kilit (motor, GPU, emülatör) |
 | `channel.py stop` · `resume` | Acil durdurma: her ajan sıradaki döngü adımında durur |
+| `topo ui` | Tarayıcıda [kontrol paneli](docs/tr/OZELLESTIR.md#kontrol-paneli): seni bekleyenler, bütün şeritler, denetim ve durdurma düğmeleri |
 | `channel.py reclaim --lane codex` | Duran şeridin bekleyen işini koordinatöre alır |
 | `channel.py setup --refresh` | Ayar değişince talimatları yeniden üretir; günlüğe, isteklere ve elle düzenlediklerine dokunmaz |
+
+![Kontrol paneli: üstte seni bekleyenler, altında her şerit, işlerin üzerinde ilerlediği bir yol olarak](docs/assets/ui.tr.png)
 
 ## Doğduğu düzen
 
@@ -115,6 +118,7 @@ Sahada 12 gün: **91** iş paketi, **357** günlük satırı, **135** KABUL kara
 | [`topography.toml`](topography.toml), [`examples/`](examples) | Ayar dosyaları |
 | [`tools/channel.py`](tools/channel.py) | Kurulum ve günlük komutlar (kuruluysa `topo …`) |
 | [`tools/guard.py`](tools/guard.py) | Kesin kuralları zorlayan kancalar |
+| [`tools/ui_server.py`](tools/ui_server.py), [`tools/ui.html`](tools/ui.html) | Kontrol paneli (`topo ui`) |
 | [`tools/mcp_server.py`](tools/mcp_server.py) | Kanal, MCP araçları olarak (`topo mcp`) |
 | [`tools/api-worker.py`](tools/api-worker.py) | Betik şeridi: bütçe tavanlı Claude API işçisi (`pip install anthropic`) |
 | [`tools/set-key.ps1`](tools/set-key.ps1), [`tools/start-worker.ps1`](tools/start-worker.ps1) | Gizli anahtar girişi ve tek kopya başlatıcı (Windows) |
