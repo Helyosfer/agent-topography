@@ -92,7 +92,7 @@ codex mcp add topography -- topo mcp --config /yol/topography.toml
 | `channel.py watch` | Koordinatörün izleyicisi: yeni sonuçta ya da duran ajanda uyanır |
 | `channel.py lock acquire / release / status` | Paylaşılan tek ağır kaynak için yarışa dayanıklı kilit (motor, GPU, emülatör) |
 | `channel.py stop` · `resume` | Acil durdurma: her ajan sıradaki döngü adımında durur |
-| `topo ui` | Tarayıcıda [kontrol paneli](docs/tr/OZELLESTIR.md#kontrol-paneli). Normal: Codex ya da Claude ile konuş, düşünce gücünü her mesajda seç. Gelişmiş: seni bekleyenler, bütün şeritler, denetim ve durdurma düğmeleri |
+| `topo ui` | Tarayıcıda [kontrol paneli](docs/tr/OZELLESTIR.md#kontrol-paneli). Normal: Codex, Claude ya da Antigravity ile konuş, düşünce gücünü her mesajda seç. Gelişmiş: seni bekleyenler, bütün şeritler, denetim ve durdurma düğmeleri |
 | `channel.py reclaim --lane codex` | Duran şeridin bekleyen işini koordinatöre alır |
 | `channel.py setup --refresh` | Ayar değişince talimatları yeniden üretir; günlüğe, isteklere ve elle düzenlediklerine dokunmaz |
 

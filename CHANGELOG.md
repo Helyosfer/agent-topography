@@ -38,6 +38,8 @@ Notable changes to agent-topography. Versions follow `pyproject.toml`; each rele
   Tarayıcıda kontrol paneli. Üstte duran şeritler ve denetlenmemiş sonuçlar, altında şeritlerin işleri; kabul et, düzeltme iste, istek aç, durdur, sürdür, işi geri al. Ek paket gerekmez.
 - The panel has a simple side: talk to Codex or Claude and choose the thinking effort with every message. Agents started there change files only in the project folder. The lanes moved to `/advanced`.
   Panelin normal yüzü: Codex ya da Claude ile konuş, düşünce gücünü her mesajda seç. Oradan başlatılan ajan yalnız proje klasöründe değişiklik yapar. Şeritler `/advanced` adresine taşındı.
+- The simple panel also talks to Antigravity (`agy`), file edits only. Written from its documentation, not yet run against the real program.
+  Normal panel Antigravity (`agy`) ile de konuşuyor, yalnız dosya düzenler. Belgelerine göre yazıldı, gerçek programla henüz denenmedi.
 - `topo ui --host <VPN address>`: the panel from your phone, with a key; public addresses are refused.
   Panel telefonundan, anahtarla; herkese açık adresler reddedilir.
 - A test suite (`tests/`) and CI on Linux, Windows and macOS. · Test takımı ve üç işletim sisteminde CI.

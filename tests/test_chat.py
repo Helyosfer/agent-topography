@@ -59,7 +59,7 @@ def option(call, name):
 
 # ── a conversation ──
 
-@pytest.mark.parametrize("tool", ["codex", "claude"])
+@pytest.mark.parametrize("tool", ["codex", "claude", "antigravity"])
 def test_an_answer_arrives_with_what_the_agent_did(chat, tool):
     x = chat.ask("add a wind rose", tool=tool)
     assert x["title"] == "add a wind rose" and x["tool"] == tool
@@ -73,7 +73,7 @@ def test_commands_are_shown_without_their_shell_wrapping(chat):
     assert chat.ask("hi")["messages"][-1]["steps"] == [{"kind": "command", "text": "npm test", "ok": True}]
 
 
-@pytest.mark.parametrize("tool, flag", [("codex", "model_reasoning_effort"), ("claude", "--effort")])
+@pytest.mark.parametrize("tool, flag", [("codex", "model_reasoning_effort"), ("claude", "--effort"), ("antigravity", "--effort")])
 def test_effort_can_change_with_every_message_and_the_conversation_goes_on(chat, tool, flag):
     x = chat.ask("one", tool=tool, effort="low")
     x = chat.ask("two", id=x["id"], tool=tool, effort="xhigh")
@@ -156,6 +156,30 @@ def test_claudes_sandbox_is_tried_not_just_looked_for(monkeypatch, installed, wo
         agents.sandbox_problem.cache_clear()
 
 
+@pytest.mark.parametrize("again", [False, True])
+def test_antigravity_only_edits_files_and_gets_no_shell(chat, again):
+    x = chat.ask("one", tool="antigravity")
+    if again:
+        chat.ask("two", id=x["id"], tool="antigravity")
+    call = chat.calls[-1]
+    assert "--mode=accept-edits" in call["args"] and "--sandbox" in call["args"]
+    # Its sandbox turns itself off where it can't run, so commands are refused whether it runs or not.
+    assert {"command(*)", "unsandboxed(*)", "mcp(*)"} <= set(json.loads(option(call, "--settings"))["permissions"]["deny"])
+    assert not any("dangerously" in a for a in call["args"])
+    assert not any("one" == a or "two" == a for a in call["args"])
+    assert "cannot run shell commands" in chat.calls[0]["prompt"]
+
+
+def test_a_command_antigravity_was_refused_is_shown_as_failed(chat):
+    assert chat.ask("hi", tool="antigravity")["messages"][-1]["steps"] == [{"kind": "command", "text": "npm test", "ok": False}]
+
+
+def test_antigravitys_command_is_called_agy(monkeypatch):
+    monkeypatch.setattr(agents.shutil, "which", lambda name: f"/bin/{name}" if name == "agy" else None)
+    assert agents.program("antigravity") == ["/bin/agy"]
+    assert agents.program("codex") is None
+
+
 def test_api_keys_never_reach_an_agent(chat, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     monkeypatch.setenv("CHANNEL_WORKER_KEY", "x")
@@ -221,7 +245,8 @@ def test_closing_the_panel_leaves_no_agent_running(chat):
 
 
 @pytest.mark.parametrize("tool, text, reason", [("codex", "fail", "usage limit reached"), ("claude", "fail", "limit reached"),
-                                                ("claude", "crash", "something broke")])
+                                                ("claude", "crash", "something broke"), ("antigravity", "fail", "quota reached"),
+                                                ("antigravity", "crash", "authentication required")])
 def test_a_failure_shows_the_agents_reason(chat, tool, text, reason):
     cid = chat.send(text, tool=tool)[1]["id"]
     assert chat.wait(cid, "failed")["messages"][-1]["error"] == reason
@@ -245,6 +270,7 @@ def test_missing_programs_and_limits_are_reported(chat, monkeypatch):
     assert tools["codex"]["installed"] is False
     assert tools["claude"]["installed"] and tools["claude"]["no_commands"] == "missing"
     assert tools["codex"]["no_commands"] == ""
+    assert tools["antigravity"]["no_commands"] == "policy"
     assert chat.send("hi") == (409, {"error": "not_installed", "tool": "Codex"})
 
 

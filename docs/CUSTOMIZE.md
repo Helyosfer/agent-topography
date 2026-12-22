@@ -302,20 +302,21 @@ topo ui --port 9000 --no-browser            # another port; only print the addre
 
 It has two parts:
 
-**The simple panel** (`/`) is a conversation with Codex or Claude, like their own apps.
+**The simple panel** (`/`) is a conversation with Codex, Claude or Antigravity, like their own apps.
 
 - Choose the agent and model when you start a conversation, and the **thinking effort with every message** (low to highest). The conversation goes on with the new effort. Higher is slower and uses up your quota faster.
 - You see what the agent runs and changes while it works, and can stop it. Only one agent works in the folder at a time.
-- It runs the `codex` and `claude` commands installed on this computer, with your own sign-in. API keys in the environment are not passed on.
+- It runs the `codex`, `claude` and `agy` (Antigravity) commands installed on this computer, with your own sign-in. For `agy` over SSH, sign in once with `agy login --no-browser`. API keys in the environment are not passed on.
 - **An agent started here changes files only in the project folder** (`repo`), and does not commit:
 
-| | Codex | Claude |
-|---|---|---|
-| Changes files | in `repo` and the temp folder, enforced by Codex's operating-system sandbox | in `repo`, enforced by `--restricted` |
-| Runs commands | yes, in that sandbox, without network | only where Claude Code's sandbox works: macOS, or Linux with `bubblewrap` and `socat`. Otherwise it edits files only, and the panel says why |
-| Reads files | anywhere your user can | in `repo` |
-| Your own config, MCP servers | not loaded | not loaded |
+| | Codex | Claude | Antigravity |
+|---|---|---|---|
+| Changes files | in `repo` and the temp folder, enforced by Codex's operating-system sandbox | in `repo`, enforced by `--restricted` | in `repo`; writes elsewhere need an approval nobody gives here, so they are refused |
+| Runs commands | yes, in that sandbox, without network | only where Claude Code's sandbox works: macOS, or Linux with `bubblewrap` and `socat`. Otherwise it edits files only, and the panel says why | no: its sandbox switches itself off without an error where it can't run |
+| Reads files | anywhere your user can | in `repo` | in `repo`, by the same rule |
+| Your own config, MCP servers | not loaded | not loaded | config is loaded (`agy` has no switch for it), so an `allow` rule of yours still applies; MCP tools are refused |
 
+- Antigravity support follows the documentation of its CLI 1.6 and has not been run against the real program yet. Its model is the one chosen in `agy`.
 - On Ubuntu 24.04 and later the stock AppArmor rule `bwrap-userns-restrict` can block Claude Code's sandbox even with both packages installed (`apply-seccomp: … Permission denied`). The panel tries the sandbox at start and then leaves Claude without a shell. Codex is not affected. Anthropic's [sandbox troubleshooting](https://code.claude.com/docs/en/sandbox-troubleshooting) describes an AppArmor profile that lifts the block; it applies to every program that uses bubblewrap, so weigh that first.
 - `red_lines` and `protected_files` are passed to the agent, but nothing stops it from editing a protected file; the git hook refuses the commit.
 - Conversations are kept in `<channel>/.chats/`, readable by you only.
