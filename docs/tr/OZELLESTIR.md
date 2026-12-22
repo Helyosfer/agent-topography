@@ -360,6 +360,36 @@ Bozuk bir ayar dosyasında Claude Code kancası hatayı yüksek sesle yazar ama 
 
 ---
 
+## Kontrol paneli
+
+`topo ui` kanalı tarayıcında bir sayfa olarak açar (klondan: `python tools/ui_server.py`). Ek paket istemez, kanalın diliyle açılır, telefon ekranında da okunur.
+
+```bash
+topo ui --config topography.toml            # http://127.0.0.1:8765/ adresini tarayıcıda açar
+topo ui --port 9000 --no-browser            # başka port; yalnız adresi yazar
+```
+
+- **Seni bekleyenler:** duran şeritler ve günlükteki son sözü `KABUL` ya da `DÜZELT` olmayan sonuçlar. Sonucu açınca istek yanında görünür.
+- **Şeritler:** bekleyen, yapılan ve denetlenecek işler, son nabız, betik şeridinin harcaması.
+- **Düğmeler:** sonucu kabul et, düzeltme iste (aynı şeride istek açar, günlüğe `DÜZELT → <kimlik>` yazar), yeni istek aç, bütün ajanları durdur ve sürdür, duran şeridin işini geri al. `channel.py` ile aynı dosyaları kullanır, günlükte `Kullanıcı` adıyla görünür. Kuyruk sınırı ve DUR burada da geçerlidir.
+
+Panel yalnız bu bilgisayarı dinler ve aynı tarayıcıda açık başka sitelerden gelen istekleri reddeder. Ajan başlatmaz, ayar düzenlemez.
+
+**Telefondan ya da başka bilgisayardan.** İki cihazı da bir VPN'e (Tailscale, WireGuard) al ve panele bu bilgisayarın VPN adresini ver:
+
+```bash
+topo ui --host $(tailscale ip -4)           # anahtarlı bir bağlantı yazar: her cihazda bir kez aç
+topo ui --host $(tailscale ip -4) --new-key # cihaz mı kayboldu? anahtarı değiştirir, eskisi geçmez
+```
+
+- Anahtar ilk kullanımda üretilir ve yalnız senin okuyabildiğin `~/.config/agent-topography/ui-key` dosyasında durur. Ona sahip olan ajanlarına iş verebilir; bağlantıyı parola gibi sakla.
+- Panel düz HTTP konuşur, şifrelemeyi VPN yapar. Herkese açık adresleri ve `0.0.0.0`'ı reddeder. Ev ağı adresi de çalışır, ama orada anahtar ağdan şifresiz geçer.
+- Makinede güvenlik duvarı varsa portu yalnız VPN arayüzünde aç, örneğin `sudo ufw allow in on tailscale0 to any port 8765 proto tcp`.
+- VPN yoksa SSH tüneli anahtar ve `--host` istemez: `ssh -L 8765:127.0.0.1:8765 <sunucu>`, sonra `http://127.0.0.1:8765/` adresini aç.
+- Servis olarak çalışınca anahtarı çıktısına yazmaz, yalnız dosyanın yerini söyler.
+
+---
+
 ## MCP sunucusu
 
 `topo mcp` kanalı stdio üzerinden MCP araçları olarak açar. Protokolde hiçbir şey değişmez: araçlar `channel.py` ile aynı dosyaları kanalın dilinde okur ve yazar. Bu yüzden MCP kullanan bir ajanla dosyaları elle düzenleyen bir ajan yan yana çalışır. Sunucuyu, sunacağı ayar dosyasıyla başlat; ayarı her çağrıda yeniden okur.

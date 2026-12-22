@@ -592,6 +592,19 @@ def cmd_setup(c: dict, args) -> int:
     return 0
 
 
+def lane_state(c: dict, a: dict) -> dict:
+    """One lane at a glance: queue sizes, heartbeat (first line), its age in minutes, and whether it stalled."""
+    hb = lane_dir(c, a["lane"], "heartbeat")
+    text = (read(hb).strip().splitlines() or [""])[0]
+    age = int((time.time() - hb.stat().st_mtime) // 60) if hb.exists() else None
+    inbox, working = (count(lane_dir(c, a["lane"], s)) for s in ("inbox", "working"))
+    return {"inbox": inbox, "working": working,
+            "results": len(list(lane_dir(c, a["lane"], "results").glob(f"*{N(c)['result_suffix']}"))),
+            "heartbeat": text, "age": age,
+            "stalled": bool(age is not None and age > rules(c)["heartbeat_minutes"] and inbox + working
+                            and not is_quiet(text))}
+
+
 def cmd_status(c: dict, args) -> int:
     ch, n = channel_dir(c), N(c)
     if not ch.exists():
@@ -601,19 +614,11 @@ def cmd_status(c: dict, args) -> int:
     if (ch / n["stop"]).exists():
         print(f"⛔ STOP is on: {read(ch / n['stop']).strip()}  (channel.py resume)\n")
     print(f"{'lane':<12} {'agent':<14} {'inbox':>5} {'work':>5} {'done':>5}  {'heartbeat age':>13}  heartbeat")
-    limit = rules(c)["heartbeat_minutes"]
     for a in c["agent"]:
-        q = lambda s: count(lane_dir(c, a["lane"], s))
-        hb = lane_dir(c, a["lane"]) / n["heartbeat"]
-        if hb.exists():
-            mins = int((time.time() - hb.stat().st_mtime) // 60)
-            text = (read(hb).strip().splitlines() or [""])[0]
-            stalled = mins > limit and (q("inbox") + q("working")) and not is_quiet(text)
-            age = f"{mins} min{' ⚠' if stalled else ''}"
-        else:
-            age, text = "—", "(no heartbeat)"
-        done = len(list(lane_dir(c, a["lane"], "results").glob(f"*{n['result_suffix']}")))
-        print(f"{a['lane']:<12} {a['name']:<14} {q('inbox'):>5} {q('working'):>5} {done:>5}  {age:>13}  {text}")
+        x = lane_state(c, a)
+        age = "—" if x["age"] is None else f"{x['age']} min{' ⚠' if x['stalled'] else ''}"
+        text = "(no heartbeat)" if x["age"] is None else x["heartbeat"]
+        print(f"{a['lane']:<12} {a['name']:<14} {x['inbox']:>5} {x['working']:>5} {x['results']:>5}  {age:>13}  {text}")
     if rules(c)["lock"]["enabled"]:
         lk = ch / n["lock"]
         print(f"\nLock: {read(lk).strip() if lk.exists() else 'free'}")
@@ -747,12 +752,17 @@ def cmd_lock(c: dict, args) -> int:
     return 1
 
 
+def actor(c: dict, args) -> str:
+    """Whose name goes in the log: the coordinator's, unless the caller says otherwise (the control panel: the user)."""
+    return getattr(args, "by", None) or c["coordinator"]["name"]
+
+
 def cmd_stop(c: dict, args) -> int:
     """Kill switch: every agent finishes nothing new, takes nothing new, and says so in its heartbeat."""
     sw = channel_dir(c) / N(c)["stop"]
     reason = args.reason or N(c)["stop_default"]
     sw.write_text(f"{now()} · {reason}\n", encoding="utf-8")
-    append_log(c, f"{c['coordinator']['name']} · " + N(c)["log_stop"].format(reason=reason))
+    append_log(c, f"{actor(c, args)} · " + N(c)["log_stop"].format(reason=reason))
     print(f"STOP on: {sw}\nAgents stop at their next loop step. Undo: channel.py resume")
     return 0
 
@@ -763,7 +773,7 @@ def cmd_resume(c: dict, args) -> int:
         print("STOP is already off")
         return 0
     sw.unlink()
-    append_log(c, f"{c['coordinator']['name']} · " + N(c)["log_resume"])
+    append_log(c, f"{actor(c, args)} · " + N(c)["log_resume"])
     print("STOP off. Agents resume on their next loop step (a closed session needs its kickoff text again).")
     return 0
 
@@ -791,7 +801,7 @@ def cmd_reclaim(c: dict, args) -> int:
     if not moved:
         print("Nothing to reclaim")
         return 0
-    append_log(c, f"{c['coordinator']['name']} · " + n["log_reclaim"].format(lane=args.lane, ids=", ".join(moved)))
+    append_log(c, f"{actor(c, args)} · " + n["log_reclaim"].format(lane=args.lane, ids=", ".join(moved)))
     print(f"Moved to {dest}:\n  " + "\n  ".join(moved) +
           "\nIf the lane held the lock, check its process is gone before `lock release --force`."
           "\nWrite the result into the lane's results/ yourself, crediting both (e.g. 'code: lane, verification: coordinator').")

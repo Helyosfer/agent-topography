@@ -200,21 +200,16 @@ def build():
     def channel_status() -> dict:
         """Every lane's queue (inbox / working / results), heartbeat and stall state, plus the STOP switch and lock."""
         c = cfg()
-        n, limit = ch.N(c), ch.rules(c)["heartbeat_minutes"]
+        n = ch.N(c)
         if not ch.channel_dir(c).exists():
             raise ValueError(f"No channel at {ch.channel_dir(c)}. Run `topo setup` first.")
         lanes = []
         for a in c["agent"]:
-            q = {s: ch.count(ch.lane_dir(c, a["lane"], s)) for s in ("inbox", "working")}
-            hb = ch.lane_dir(c, a["lane"]) / n["heartbeat"]
-            age = int((time.time() - hb.stat().st_mtime) // 60) if hb.exists() else None
-            text = (ch.read(hb).strip().splitlines() or [""])[0] if hb.exists() else ""
+            x = ch.lane_state(c, a)
             lanes.append({
                 "lane": a["lane"], "agent": a["name"], "type": a["type"], "tool": a.get("tool", ""),
-                **q, "results": len(list(ch.lane_dir(c, a["lane"], "results").glob(f"*{n['result_suffix']}"))),
-                "heartbeat": text, "heartbeat_age_min": age,
-                "stalled": bool(age is not None and age > limit and (q["inbox"] + q["working"])
-                                and not ch.is_quiet(text)),
+                "inbox": x["inbox"], "working": x["working"], "results": x["results"],
+                "heartbeat": x["heartbeat"], "heartbeat_age_min": x["age"], "stalled": x["stalled"],
             })
         out = {"channel": str(ch.channel_dir(c)), "language": ch.lang(c), "coordinator": c["coordinator"]["name"],
                "stop": stop_text(c), "lanes": lanes}
