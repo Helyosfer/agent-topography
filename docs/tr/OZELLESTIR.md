@@ -381,10 +381,11 @@ topo ui --port 9000 --no-browser            # başka port; yalnız adresi yazar
 | | Codex | Claude |
 |---|---|---|
 | Dosya değiştirme | `repo` ve geçici klasör; Codex'in işletim sistemi yalıtımı zorlar | `repo`; `--restricted` zorlar |
-| Komut çalıştırma | evet, o yalıtımda, ağ olmadan | yalnız Claude Code yalıtımının çalıştığı yerde: macOS ya da `bubblewrap` ve `socat` kurulu Linux. Yoksa yalnız dosya düzenler |
+| Komut çalıştırma | evet, o yalıtımda, ağ olmadan | yalnız Claude Code yalıtımının çalıştığı yerde: macOS ya da `bubblewrap` ve `socat` kurulu Linux. Yoksa yalnız dosya düzenler, panel nedenini söyler |
 | Dosya okuma | kullanıcının okuyabildiği her yer | `repo` |
 | Kendi ayarların, MCP sunucuların | yüklenmez | yüklenmez |
 
+- Ubuntu 24.04 ve sonrasında hazır gelen `bwrap-userns-restrict` AppArmor kuralı, iki paket kurulu olsa da Claude Code'un yalıtımını engelleyebilir (`apply-seccomp: … Permission denied`). Panel açılışta yalıtımı dener, çalışmıyorsa Claude'a kabuk vermez. Codex bundan etkilenmez. Anthropic'in [sorun giderme sayfası](https://code.claude.com/docs/en/sandbox-troubleshooting) engeli kaldıran bir AppArmor profili anlatır; bubblewrap kullanan her programı etkiler, önce bunu tart.
 - `red_lines` ve `protected_files` ajana bildirilir, ama dokunulmaz dosyayı düzenlemesini bir şey engellemez; commit'i git kancası reddeder.
 - Sohbetler `<kanal>/.chats/` klasöründe, yalnız senin okuyabileceğin biçimde durur.
 

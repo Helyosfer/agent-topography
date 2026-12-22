@@ -312,10 +312,11 @@ It has two parts:
 | | Codex | Claude |
 |---|---|---|
 | Changes files | in `repo` and the temp folder, enforced by Codex's operating-system sandbox | in `repo`, enforced by `--restricted` |
-| Runs commands | yes, in that sandbox, without network | only where Claude Code's sandbox works: macOS, or Linux with `bubblewrap` and `socat`. Otherwise it edits files only |
+| Runs commands | yes, in that sandbox, without network | only where Claude Code's sandbox works: macOS, or Linux with `bubblewrap` and `socat`. Otherwise it edits files only, and the panel says why |
 | Reads files | anywhere your user can | in `repo` |
 | Your own config, MCP servers | not loaded | not loaded |
 
+- On Ubuntu 24.04 and later the stock AppArmor rule `bwrap-userns-restrict` can block Claude Code's sandbox even with both packages installed (`apply-seccomp: … Permission denied`). The panel tries the sandbox at start and then leaves Claude without a shell. Codex is not affected. Anthropic's [sandbox troubleshooting](https://code.claude.com/docs/en/sandbox-troubleshooting) describes an AppArmor profile that lifts the block; it applies to every program that uses bubblewrap, so weigh that first.
 - `red_lines` and `protected_files` are passed to the agent, but nothing stops it from editing a protected file; the git hook refuses the commit.
 - Conversations are kept in `<channel>/.chats/`, readable by you only.
 

@@ -7,7 +7,7 @@ What an agent started here may do is fixed, and enforced by the tools themselves
   Codex   runs in its operating-system sandbox: it writes only in the project folder and the temp folder, its
           commands have no network, and .git is read-only. Your Codex config, MCP servers and rules are not loaded.
   Claude  runs with --restricted: its file tools work only inside the project folder. It gets a shell only where
-          Claude Code's sandbox works (Linux with bubblewrap and socat, macOS), and never outside that sandbox.
+          Claude Code's sandbox works (see sandbox_problem), and never outside that sandbox.
 One agent works in the folder at a time. Conversations are kept in <channel>/.chats/, readable by you only.
 """
 from __future__ import annotations
@@ -67,11 +67,24 @@ def program(tool: str) -> list[str] | None:
     return [found] if found else None
 
 
-def can_sandbox() -> bool:
-    """Can Claude Code confine shell commands on this computer? (Codex brings its own sandbox.)"""
+@functools.lru_cache(maxsize=1)
+def sandbox_problem() -> str:
+    """Why Claude Code can't confine shell commands on this computer; "" if it can. (Codex brings its own sandbox.)
+    "missing": bubblewrap or socat isn't installed. "blocked": the system refuses what the sandbox needs, as
+    Ubuntu's AppArmor rules do. "unsupported": no sandbox for this system."""
     if sys.platform == "darwin":
-        return True
-    return sys.platform.startswith("linux") and bool(shutil.which("bwrap") and shutil.which("socat"))
+        return ""
+    if not sys.platform.startswith("linux"):
+        return "unsupported"
+    if not (shutil.which("bwrap") and shutil.which("socat")):
+        return "missing"
+    # Inside bubblewrap, Claude Code needs admin rights over the sandbox, or a user namespace of its own.
+    try:
+        tried = subprocess.run(["bwrap", "--ro-bind", "/", "/", "--unshare-user", "--cap-add", "ALL", "sh", "-c",
+                                "unshare --mount true || unshare --user --map-root-user true"], capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return "blocked"
+    return "blocked" if tried.returncode else ""
 
 
 @functools.lru_cache(maxsize=1)
@@ -93,7 +106,7 @@ def command(tool: str, model: str, effort: str, session: str) -> list[str]:
                 "-c", 'approval_policy="never"', "-c", f'model_reasoning_effort="{effort}"',
                 *(["-m", model] if model else []), *([session] if session else []), "-"]
     tools, box = ["Read", "Edit", "Write", "Glob", "Grep"], []
-    if can_sandbox():
+    if not sandbox_problem():
         tools.append("Bash")
         box = ["--settings", json.dumps({"sandbox": {"enabled": True, "failIfUnavailable": True,
                                                      "allowUnsandboxedCommands": False, "autoAllowBashIfSandboxed": True}})]
@@ -294,7 +307,7 @@ class Runner:
         for t, name in NAMES.items():
             lane = next((a["lane"] for a in c["agent"] if tool_of(a) == t), None)
             installed = bool(program(t))
-            tools.append({"id": t, "name": name, "installed": installed, "commands": t == "codex" or can_sandbox(),
+            tools.append({"id": t, "name": name, "installed": installed, "no_commands": "" if t == "codex" else sandbox_problem(),
                           "effort": by_lane.get(lane, DEFAULT_EFFORT),
                           "models": (codex_models() if t == "codex" else CLAUDE_MODELS) if installed else []})
         # Lanes run in windows of their own; the page warns if one is at work in the same folder.
@@ -319,7 +332,7 @@ class Runner:
 
     def brief(self, c: dict, tool: str) -> str:
         t, r = BRIEF[ch.lang(c)], ch.rules(c)
-        lines = [t["head"], t["folder"], t["commands"] if tool == "codex" or can_sandbox() else t["no_commands"]]
+        lines = [t["head"], t["folder"], t["commands"] if tool == "codex" or not sandbox_problem() else t["no_commands"]]
         if r["protected_files"]:
             lines.append(t["protected"].format(x=", ".join(map(str, r["protected_files"]))))
         if r["red_lines"]:

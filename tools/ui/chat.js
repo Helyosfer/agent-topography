@@ -29,7 +29,7 @@ function drawStart() {
   model.value = started.model;
   model.addEventListener("change", () => { started.model = model.value; });
   $("s-start").replaceChildren(field(T.agent, "", agent), field(T.model, "", model),
-    el("p", { class: "soft small" }, T.onlyFolder, tool.commands ? "" : ` ${T.noCommands}`));
+    el("p", { class: "soft small" }, T.onlyFolder, tool.no_commands ? ` ${T.noCommands[tool.no_commands]}` : ""));
 }
 
 function drawDesk() {

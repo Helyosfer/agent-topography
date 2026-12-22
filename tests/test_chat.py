@@ -17,7 +17,7 @@ FAKE = pathlib.Path(__file__).with_name("fake_agent.py")
 def chat(env, panels, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setenv("FAKE_LOG", str(tmp_path / "calls.jsonl"))
     monkeypatch.setattr(agents, "program", lambda tool: [sys.executable, str(FAKE), tool])
-    monkeypatch.setattr(agents, "can_sandbox", lambda: True)
+    monkeypatch.setattr(agents, "sandbox_problem", lambda: "")
     monkeypatch.setattr(agents, "codex_models", lambda: ["gpt-6-luna"])
     return Chat(env, panels(env), tmp_path / "calls.jsonl")
 
@@ -137,9 +137,23 @@ def test_claude_runs_restricted_and_its_commands_only_in_a_sandbox(chat, again, 
     box = json.loads(option(call, "--settings"))["sandbox"]
     assert box["enabled"] and box["failIfUnavailable"] and box["allowUnsandboxedCommands"] is False
     assert "Bash" in option(call, "--tools")
-    monkeypatch.setattr(agents, "can_sandbox", lambda: False)
+    monkeypatch.setattr(agents, "sandbox_problem", lambda: "missing")
     chat.ask("three", id=x["id"], tool="claude")
     assert "Bash" not in option(chat.calls[-1], "--tools")
+
+
+@pytest.mark.parametrize("installed, works, problem", [((), True, "missing"), (("bwrap",), True, "missing"),
+                                                       (("bwrap", "socat"), False, "blocked"), (("bwrap", "socat"), True, "")])
+def test_claudes_sandbox_is_tried_not_just_looked_for(monkeypatch, installed, works, problem):
+    """Ubuntu's AppArmor rules let bubblewrap start but take away what Claude Code's sandbox needs inside it."""
+    monkeypatch.setattr(agents.sys, "platform", "linux")
+    monkeypatch.setattr(agents.shutil, "which", lambda name: f"/usr/bin/{name}" if name in installed else None)
+    monkeypatch.setattr(agents.subprocess, "run", lambda *a, **kw: agents.subprocess.CompletedProcess(a, 0 if works else 1))
+    agents.sandbox_problem.cache_clear()
+    try:
+        assert agents.sandbox_problem() == problem
+    finally:
+        agents.sandbox_problem.cache_clear()
 
 
 def test_api_keys_never_reach_an_agent(chat, monkeypatch):
@@ -226,10 +240,11 @@ def test_an_answer_cut_off_by_a_crash_of_the_panel_is_not_shown_as_running(chat,
 
 def test_missing_programs_and_limits_are_reported(chat, monkeypatch):
     monkeypatch.setattr(agents, "program", lambda tool: ["x"] if tool == "claude" else None)
-    monkeypatch.setattr(agents, "can_sandbox", lambda: False)
+    monkeypatch.setattr(agents, "sandbox_problem", lambda: "missing")
     tools = {t["id"]: t for t in chat.panel.get("/api/chats")[1]["tools"]}
     assert tools["codex"]["installed"] is False
-    assert tools["claude"]["installed"] and tools["claude"]["commands"] is False
+    assert tools["claude"]["installed"] and tools["claude"]["no_commands"] == "missing"
+    assert tools["codex"]["no_commands"] == ""
     assert chat.send("hi") == (409, {"error": "not_installed", "tool": "Codex"})
 
 
